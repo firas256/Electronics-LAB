@@ -50,16 +50,22 @@ export const DIODES = {
   'Zener 5.1V': { P: { Is: 1e-11, n: 1.5, Rs: 5, BV: 5.1, Ibv: 1e-3, nbv: 1.5 }, th: { Rth: 300, Cth: 0.01, warn: 130, burn: 210 }, look: 'glass', desc: '5.1 V Zener (1N4733A-style)' },
   'Zener 9.1V': { P: { Is: 1e-11, n: 1.5, Rs: 6, BV: 9.1, Ibv: 1e-3, nbv: 1.5 }, th: { Rth: 300, Cth: 0.01, warn: 130, burn: 210 }, look: 'glass', desc: '9.1 V Zener (1N4739A-style)' },
 };
+// pins: the leg order with the flat face towards you (2N parts are E B C, the European BC parts C B E)
 export const BJTS = {
-  '2N3904': { pol: 1, P: { Is: 6.734e-15, Bf: 300, Br: 4, Ikf: 0.07 }, BV: 40, desc: 'General-purpose NPN, 200 mA' },
-  '2N2222': { pol: 1, P: { Is: 14.34e-15, Bf: 255.9, Br: 6.092, Ikf: 0.2847 }, BV: 40, desc: 'NPN switching transistor, 600 mA' },
-  '2N3906': { pol: -1, P: { Is: 1.41e-15, Bf: 180.7, Br: 4.977, Ikf: 0.08 }, BV: 40, desc: 'General-purpose PNP, 200 mA' },
+  '2N3904': { pol: 1, P: { Is: 6.734e-15, Bf: 300, Br: 4, Ikf: 0.07 }, BV: 40, pins: ['E', 'B', 'C'], desc: 'General-purpose NPN, 200 mA' },
+  '2N2222': { pol: 1, P: { Is: 14.34e-15, Bf: 255.9, Br: 6.092, Ikf: 0.2847 }, BV: 40, pins: ['E', 'B', 'C'], desc: 'NPN switching transistor, 600 mA' },
+  'BC547': { pol: 1, P: { Is: 2.39e-14, Bf: 294.3, Br: 7.946, Ikf: 0.1357 }, BV: 45, pins: ['C', 'B', 'E'], desc: 'General-purpose NPN, 100 mA · legs C B E' },
+  '2N3906': { pol: -1, P: { Is: 1.41e-15, Bf: 180.7, Br: 4.977, Ikf: 0.08 }, BV: 40, pins: ['E', 'B', 'C'], desc: 'General-purpose PNP, 200 mA' },
 };
+const bjtPins = c => BJTS[c.props.model]?.pins || ['E', 'B', 'C'];
+// [collector, base, emitter] nodes of a placed transistor, whatever its leg order
+const bjtCBE = (c, N) => { const pn = bjtPins(c); return ['C', 'B', 'E'].map(k => N[pn.indexOf(k)]); };
 export const FETS = {
   '2N7000': { pol: 1, P: { Vth: 2.1, K: 0.07, lambda: 0.02 }, Cgs: 60e-12, pins: ['S', 'G', 'D'], pkg: 'TO92', body: { Is: 1e-12, n: 1.2, Rs: 1 }, desc: 'Small N-channel MOSFET, 200 mA' },
   'IRLZ44N': { pol: 1, P: { Vth: 1.8, K: 14, lambda: 0.01 }, Cgs: 1.7e-9, pins: ['G', 'D', 'S'], pkg: 'TO220', body: { Is: 1e-10, n: 1.2, Rs: 0.02 }, desc: 'Logic-level power N-MOSFET, 47 A' },
+  'IRF540N': { pol: 1, P: { Vth: 3.0, K: 3.25, lambda: 0.01 }, Cgs: 1.9e-9, pins: ['G', 'D', 'S'], pkg: 'TO220', body: { Is: 1e-10, n: 1.2, Rs: 0.02 }, desc: 'Power N-MOSFET, 33 A · needs a 10 V gate drive' },
   'BS250': { pol: -1, P: { Vth: 2.0, K: 0.06, lambda: 0.02 }, Cgs: 60e-12, pins: ['D', 'G', 'S'], pkg: 'TO92', body: { Is: 1e-12, n: 1.2, Rs: 1 }, desc: 'Small P-channel MOSFET, 180 mA' },
-  'IRF4905': { pol: -1, P: { Vth: 3.0, K: 8, lambda: 0.01 }, Cgs: 3.5e-9, pins: ['G', 'D', 'S'], pkg: 'TO220', body: { Is: 1e-10, n: 1.2, Rs: 0.02 }, desc: 'Power P-channel MOSFET, 74 A (needs ~10 V gate drive)' },
+  'IRF4905': { pol: -1, P: { Vth: 3.0, K: 8, lambda: 0.01 }, Cgs: 3.5e-9, pins: ['G', 'D', 'S'], pkg: 'TO220', body: { Is: 1e-10, n: 1.2, Rs: 0.02 }, desc: 'Power P-MOSFET, 74 A · needs a 10 V gate drive' },
 };
 const SUBSTRATE = { Is: 1e-12, n: 1.3, Rs: 1.5 };
 export const BATTS = {
@@ -106,6 +112,56 @@ function freqTrack(st, v, t, dt) {
     st.amp = amp; st.fw = 0; st.fn = 0; st.ft0 = null; st.fhi = v; st.flo = v;
   }
 }
+// The LM317 as a piecewise-linear device. In each mode its output current is a linear function of the pin voltages,
+// so a solve never meets a kink; logic() picks the mode from each solution, the way the digital chips switch. (A
+// smooth model with a 1.5 A limit and no way to pull its output down left the solver bouncing between 0 and 136 V:
+// the 1.25 V it holds is measured from ADJ, which itself hangs on the output through R1 and R2.)
+//   reg: OUT = ADJ + 1.25 V (2.5 mΩ)   drop: OUT = IN − 1.7 V (dropout)   lim: 1.5 A, less when hot   off: no output
+// current (it can't pull its output down). While it has input headroom, 2 mA of its own bias leaves through OUT and
+// 50 µA through ADJ.
+const LM317_G = 400;
+class LM317Dev {
+  constructor(adj, out, inp, st) { this.adj = adj; this.out = out; this.inp = inp; this.st = st; this.i = 0; this.v = 0; this.pw = 0; this.joins = [inp, out]; }
+  get limit() { return 1.5 * Math.max(0.02, Math.min(1, (165 - (this.st.T ?? 25)) / 15)); }
+  // output current (not counting the bias) for the pin voltages in x, in the present mode
+  io(x) {
+    const { adj, out, inp, st } = this, G = LM317_G;
+    return st.mode === 'reg' ? G * (x[adj] + 1.25 - x[out]) : st.mode === 'drop' ? G * (x[inp] - 1.7 - x[out]) : st.mode === 'lim' ? this.limit : 0;
+  }
+  stamp(E) {
+    const { adj, out, inp, st } = this, G = LM317_G;
+    if (st.pw) { E.I(out, 2e-3); E.I(adj, 50e-6); E.I(inp, -2e-3 - 50e-6); }
+    if (st.mode === 'reg') {
+      E.J(out, out, G); E.J(out, adj, -G); E.I(out, 1.25 * G);
+      E.J(inp, out, -G); E.J(inp, adj, G); E.I(inp, -1.25 * G);
+    } else if (st.mode === 'drop') { E.G(inp, out, G); E.I(out, -1.7 * G); E.I(inp, 1.7 * G); }
+    else if (st.mode === 'lim') { const Il = this.limit; E.I(out, Il); E.I(inp, -Il); }
+  }
+  // the mode this solution calls for; true when it changed (then the same instant is solved again). Between off and
+  // limiting it always passes through regulating, so a jump never skips the mode the answer is in; and a solution
+  // that breaks its own mode's assumption (regulating above IN − 1.7 V) first moves to the neighbouring mode.
+  pick(x) {
+    const { adj, out, inp, st } = this, was = st.mode + st.pw, G = LM317_G;
+    const tgt = x[adj] + 1.25, top = x[inp] - 1.7, lin = tgt <= top ? 'reg' : 'drop';
+    if (st.mode === 'off') {
+      st.pw = x[inp] - x[out] > (st.pw ? 0.6 : 1);
+      if (st.pw && Math.min(tgt, top) > x[out]) st.mode = lin;
+    } else if ((st.mode === 'reg' || st.mode === 'drop') && st.mode !== lin) st.mode = lin;
+    else {
+      const drive = G * (Math.min(tgt, top) - x[out]);   // what regulating gives here
+      if (st.mode === 'lim') st.mode = drive < this.limit ? lin : 'lim';
+      else if (drive > this.limit) st.mode = 'lim';
+      else if (drive < 0) { st.mode = 'off'; st.pw = x[inp] - x[out] > 0.6; }
+    }
+    return was !== st.mode + st.pw;
+  }
+  post(E) {
+    const x = E.x, { adj, out, inp, st } = this;
+    this.i = this.io(x); this.v = x[inp] - x[out];
+    this.pw = Math.max(0, this.i * this.v) + (st.pw ? 2e-3 * this.v + 50e-6 * (x[inp] - x[adj]) : 0);
+  }
+}
+
 function vmaxStress(c, sim, vs, vmax, dt, what) {
   const st = c.state;
   if (vs > vmax) { st.ov = (st.ov || 0) + dt * (1 + (vs - vmax)); if (st.ov > 0.25) sim.burn(c, `${what} ${vs.toFixed(1)} V is above its ${vmax} V absolute maximum`); }
@@ -194,15 +250,26 @@ function logicIC(spec) {
     ...spec.def,
   };
 }
-const HC = (name, label, gates, extra = {}) => logicIC({
+const HC = (name, label, gates, what) => logicIC({
   pins: 14, vcc: 14, gnd: 7, vmax: 7, ron: 300, lo: 0.45, hi: 0.55, gates,
-  def: { name, label, desc: `${label} · 2–6 V CMOS · pin 7 GND, pin 14 VCC`, pinNames: DIPN(14, 7, 14), ...extra },
+  def: { name, label, desc: `${what}. CMOS logic for 2–6 V: VCC on pin 14, GND on pin 7`, pinNames: DIPN(14, 7, 14) },
 });
 function DIPN(n, gnd, vcc, names) {
   const a = [];
   for (let i = 1; i <= n; i++) a.push(names && names[i] ? names[i] : i === gnd ? 'GND' : i === vcc ? 'VCC' : String(i));
   return a;
 }
+
+// ---------- driver chips ----------
+// L293D output stage: a Darlington to VCC2 (≈ 1.4 V drop at 0.6 A), one to GND (≈ 1.2 V at 0.6 A) and the clamp diodes
+const L293_HI = { Is: 5.5e-9, n: 2.5, Rs: 0.3 }, L293_LO = { Is: 8.3e-8, n: 2.5, Rs: 0.3 }, CLAMP = { Is: 1e-9, n: 1.7, Rs: 0.3 };
+const L293_CH = [{ a: 2, y: 3 }, { a: 7, y: 6 }, { a: 10, y: 11 }, { a: 15, y: 14 }]; // channel k is enabled by pin 1 (k < 2) or pin 9
+// ULN2003 channel: 2.7 kΩ into a Darlington (driver Q1, power Q2 with ≈ 0.6 Ω of emitter metal), 7.2 kΩ and 3 kΩ base
+// resistors, a clamp diode from the output to COM. Gives ≈ 0.9 V at 100 mA and ≈ 1.1 V at 350 mA, as the datasheet.
+const ULN_Q1 = { Is: 1e-14, Bf: 60, Br: 2, Ikf: 0.1 }, ULN_Q2 = { Is: 5e-14, Bf: 60, Br: 2, Ikf: 0.5 }, ULN_D = { Is: 1e-9, n: 1.7, Rs: 0.5 };
+// 74HC595 outputs QA…QH (pins 15, 1–7) and the serial output QH′ (pin 9)
+const HC595_OUT = [15, 1, 2, 3, 4, 5, 6, 7, 9];
+const bits8 = v => Array.from({ length: 8 }, (_, k) => (v >> k) & 1).join('');
 
 // pin geometry for a DIP: index k (0-based pin number-1) → [dx, dy] ; pin 1 bottom-left, counter-clockwise
 export function dipFP(n) {
@@ -354,29 +421,29 @@ export const PARTS = {
     info: c => [['Coil current', fmt(c._d[0].i, 'A')], ['Contacts', c.state.on ? 'COM→NO' : 'COM→NC']],
   },
   npn: {
-    name: 'NPN transistor', cat: 'Semis', kind: 'fixed', fp: [[0, 0], [1, 0], [2, 0]], prefix: 'Q', props: { model: '2N3904' }, pinNames: ['E', 'B', 'C'],
-    thermal: TH.to92, edit: [{ k: 'model', label: 'Type', opts: ['2N3904', '2N2222'] }], value: c => c.props.model,
-    desc: 'Bipolar NPN · pins E B C with the flat face toward you',
+    name: 'NPN transistor', cat: 'Semis', kind: 'fixed', fp: [[0, 0], [1, 0], [2, 0]], prefix: 'Q', props: { model: '2N3904' }, pinNamesOf: bjtPins,
+    thermal: TH.to92, edit: [{ k: 'model', label: 'Type', opts: ['2N3904', '2N2222', 'BC547'] }], value: c => c.props.model,
+    desc: 'Bipolar NPN: a small base current switches a larger collector current. The leg order depends on the model (2N3904: E B C, BC547: C B E)',
     build(c, N) {
-      const m = BJTS[c.props.model];
-      return [new BJT(N[2], N[1], N[0], m.P, 1), new Diode(N[0], N[2], { Is: 0, n: 1, Rs: 2, BV: m.BV, Ibv: 1e-6, nbv: 1 })];
+      const m = BJTS[c.props.model], [C, B, E] = bjtCBE(c, N);
+      return [new BJT(C, B, E, m.P, 1), new Diode(E, C, { Is: 0, n: 1, Rs: 2, BV: m.BV, Ibv: 1e-6, nbv: 1 })];
     },
     after(c) { const q = c._d[0]; c.state.vcemax = Math.max(c.state.vcemax || 0, q.vce); },
     info: c => { const q = c._d[0]; return [['Type', c.props.model], ['I collector', fmt(q.ic, 'A')], ['I base', fmt(q.ib, 'A')], ['V CE', fmt(q.vce, 'V')], ['V BE', fmt(q.vbe, 'V')], ['Temp', `${c.state.T.toFixed(0)} °C`]]; },
   },
   pnp: {
-    name: 'PNP transistor', cat: 'Semis', kind: 'fixed', fp: [[0, 0], [1, 0], [2, 0]], prefix: 'Q', props: { model: '2N3906' }, pinNames: ['E', 'B', 'C'],
+    name: 'PNP transistor', cat: 'Semis', kind: 'fixed', fp: [[0, 0], [1, 0], [2, 0]], prefix: 'Q', props: { model: '2N3906' }, pinNamesOf: bjtPins,
     thermal: TH.to92, value: c => c.props.model, desc: 'Bipolar PNP · pins E B C with the flat face toward you',
     build(c, N) {
-      const m = BJTS[c.props.model];
-      return [new BJT(N[2], N[1], N[0], m.P, -1), new Diode(N[2], N[0], { Is: 0, n: 1, Rs: 2, BV: m.BV, Ibv: 1e-6, nbv: 1 })];
+      const m = BJTS[c.props.model], [C, B, E] = bjtCBE(c, N);
+      return [new BJT(C, B, E, m.P, -1), new Diode(C, E, { Is: 0, n: 1, Rs: 2, BV: m.BV, Ibv: 1e-6, nbv: 1 })];
     },
     after(c) { const q = c._d[0]; c.state.vcemax = Math.max(c.state.vcemax || 0, q.vce); },
     info: c => { const q = c._d[0]; return [['Type', c.props.model], ['I collector', fmt(q.ic, 'A')], ['I base', fmt(q.ib, 'A')], ['V EC', fmt(q.vce, 'V')], ['Temp', `${c.state.T.toFixed(0)} °C`]]; },
   },
   nmos: {
     name: 'N-channel MOSFET', cat: 'Semis', kind: 'fixed', fp: [[0, 0], [1, 0], [2, 0]], prefix: 'Q', props: { model: '2N7000' }, dyn: 2,
-    edit: [{ k: 'model', label: 'Type', opts: ['2N7000', 'IRLZ44N'] }], value: c => c.props.model,
+    edit: [{ k: 'model', label: 'Type', opts: ['2N7000', 'IRLZ44N', 'IRF540N'] }], value: c => c.props.model,
     desc: 'Voltage-controlled switch. The gate draws no DC current — never leave it floating',
     pinNamesOf: c => FETS[c.props.model].pins,
     thermalOf: c => (FETS[c.props.model].pkg === 'TO220' ? TH.to220 : TH.to92f),
@@ -414,9 +481,35 @@ export const PARTS = {
     after(c) { const d = c._d[0]; c.state.io = -d.cur[2]; },
     info: c => [['Output current', fmt(c.state.io || 0, 'A')], ['Temp', `${c.state.T.toFixed(0)} °C${c.state.T > 150 ? ' — thermal shutdown' : ''}`]],
   },
+  lm317: {
+    name: 'LM317 regulator', label: 'LM317', cat: 'Chips', kind: 'fixed', fp: [[0, 0], [1, 0], [2, 0]], prefix: 'U', pinNames: ['ADJ', 'OUT', 'IN'], dyn: 0,
+    thermal: { ...TH.to220, burn: 400 },
+    desc: 'Adjustable regulator: keeps OUT 1.25 V above ADJ. Set the output with two resistors: Vout = 1.25 V × (1 + R2 / R1). 1.25–37 V, 1.5 A',
+    build(c, N) {
+      const st = c.state;
+      st.mode = st.mode || 'off';
+      // ADJ can't rise above IN (a floating ADJ pin would otherwise take the 50 µA anywhere)
+      return [new LM317Dev(N[0], N[1], N[2], st), new Diode(N[0], N[2], SUBSTRATE)];
+    },
+    logic(c, sim) { return c._d[0].pick(sim.E.x); },
+    after(c, sim, dt) {
+      const d = c._d[0], x = sim.E.x;
+      c.state.io = d.i;
+      vmaxStress(c, sim, x[d.inp] - x[d.out], 40, dt, 'Input–output difference');
+    },
+    info: (c, sim) => {
+      const N = c._n, x = sim.E.x, st = c.state, vin = x[N[2]], vout = x[N[1]], vadj = x[N[0]], io = st.io || 0;
+      const r = [['Output', fmt(vout - sim.refV(), 'V')], ['OUT − ADJ', fmt(vout - vadj, 'V')], ['Output current', fmt(io, 'A')],
+        ['Temp', `${st.T.toFixed(0)} °C${st.T > 150 ? ' — thermal shutdown' : ''}`]];
+      if (st.mode === 'lim') r.push(['Current limit', 'the load wants more than the chip can give: it is limiting']);
+      else if (st.mode === 'drop' && vin - sim.refV() > 2.5) r.push(['Dropout', 'the input is too low: give it about 3 V more than the output']);
+      else if (st.mode === 'off' && st.pw && vout - vadj > 1.3) r.push(['Too little load', 'the output creeps up: it needs 3.5 mA or more, so use R1 = 240 Ω']);
+      return r;
+    },
+  },
   ne555: {
     name: '555 timer', label: 'NE555', cat: 'Chips', kind: 'fixed', dip: 8, prefix: 'U', dyn: 3, thermal: TH.dip,
-    desc: 'Timer: 1 GND · 2 TRIG · 3 OUT · 4 RESET · 5 CTRL · 6 THR · 7 DIS · 8 VCC (4.5–16 V)',
+    desc: 'Timer and oscillator: blinks LEDs, makes tones and timed pulses with a resistor and a capacitor. Runs on 4.5–16 V',
     pinNames: ['GND', 'TRIG', 'OUT', 'RESET', 'CTRL', 'THR', 'DIS', 'VCC'],
     build(c, N) {
       const [gnd, trg, out, rst, ctl, thr, dis, vcc] = N, st = c.state;
@@ -450,14 +543,14 @@ export const PARTS = {
       st.flt = [2, 6].filter(p => flo(N[p - 1]));
       return ch;
     },
-    info: c => { const st = c.state; const r = [['Supply', st.pw ? `${st.vs.toFixed(2)} V` : 'unpowered'], ['Output', st.q ? 'HIGH' : 'LOW']]; if (st.flt?.length) r.push(['Floating', 'pin ' + st.flt.join(', ')]); return r; },
+    info: c => { const st = c.state; const r = [['Supply', st.pw ? `${st.vs.toFixed(2)} V` : 'unpowered'], ['Output', !st.pw ? 'off (chip unpowered)' : st.q ? 'HIGH' : 'LOW']]; if (st.pw && st.flt?.length) r.push(['Floating', 'pin ' + st.flt.join(', ')]); return r; },
   },
-  hc00: HC('74HC00 NAND', '74HC00', quad(G2.NAND)),
-  hc02: HC('74HC02 NOR', '74HC02', [{ i: [2, 3], o: 1, f: G2.NOR }, { i: [5, 6], o: 4, f: G2.NOR }, { i: [8, 9], o: 10, f: G2.NOR }, { i: [11, 12], o: 13, f: G2.NOR }]),
-  hc04: HC('74HC04 NOT', '74HC04', hex(a => !a)),
-  hc08: HC('74HC08 AND', '74HC08', quad(G2.AND)),
-  hc32: HC('74HC32 OR', '74HC32', quad(G2.OR)),
-  hc86: HC('74HC86 XOR', '74HC86', quad(G2.XOR)),
+  hc00: HC('74HC00 NAND', '74HC00', quad(G2.NAND), 'Four 2-input NAND gates'),
+  hc02: HC('74HC02 NOR', '74HC02', [{ i: [2, 3], o: 1, f: G2.NOR }, { i: [5, 6], o: 4, f: G2.NOR }, { i: [8, 9], o: 10, f: G2.NOR }, { i: [11, 12], o: 13, f: G2.NOR }], 'Four 2-input NOR gates'),
+  hc04: HC('74HC04 NOT', '74HC04', hex(a => !a), 'Six inverters (NOT gates)'),
+  hc08: HC('74HC08 AND', '74HC08', quad(G2.AND), 'Four 2-input AND gates'),
+  hc32: HC('74HC32 OR', '74HC32', quad(G2.OR), 'Four 2-input OR gates'),
+  hc86: HC('74HC86 XOR', '74HC86', quad(G2.XOR), 'Four 2-input XOR gates'),
   cd4017: {
     name: '4017 decade counter', label: 'CD4017', cat: 'Chips', kind: 'fixed', dip: 16, prefix: 'U', dyn: 3, thermal: TH.dip,
     desc: 'Counts clock pulses: one of Q0–Q9 is high at a time. 3–15 V. Tie RESET and CLK-INH low',
@@ -497,6 +590,143 @@ export const PARTS = {
     },
     info: c => { const st = c.state; const r = [['Supply', st.pw ? `${st.vs.toFixed(2)} V` : 'unpowered'], ['Count', String(st.cnt)]]; if (st.flt?.length) r.push(['Floating', 'pin ' + st.flt.join(', ')]); return r; },
   },
+  hc595: {
+    name: '74HC595 shift register', label: '74HC595', cat: 'Chips', kind: 'fixed', dip: 16, prefix: 'U', dyn: 3, thermal: TH.dip,
+    desc: '8-bit shift register with an output latch: clock 8 bits in on SER and SRCLK, then a pulse on RCLK puts them on QA–QH. 2–6 V CMOS',
+    pinNames: ['QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH', 'GND', 'QH′', 'SRCLR', 'SRCLK', 'RCLK', 'OE', 'SER', 'QA', 'VCC'],
+    build(c, N) {
+      const st = c.state, vcc = N[15], gnd = N[7];
+      st.sr = st.sr || 0; st.q = st.q || 0; st.in = st.in || {};
+      const devs = [new Resistor(vcc, gnd, 1e6), new Diode(gnd, vcc, SUBSTRATE)];
+      c._sw = [];
+      // QA–QH show the storage register and go high-impedance while OE is HIGH; QH′ (the shift register's last bit) always drives
+      HC595_OUT.forEach((p, k) => {
+        const bit = () => (k < 8 ? (st.q >> k) & 1 : (st.sr >> 7) & 1), en = () => st.pw && (k === 8 || !st.oe);
+        const hs = new Switch(vcc, N[p - 1], () => en() && !!bit(), 60), ls = new Switch(N[p - 1], gnd, () => en() && !bit(), 60);
+        c._sw.push(hs, ls); devs.push(hs, ls);
+      });
+      return devs;
+    },
+    after(c, sim, dt) { vmaxStress(c, sim, c.state.vs || 0, 7, dt, 'Supply'); },
+    hint(c, sim, dt) {
+      const st = c.state, N = c._n;
+      if (!st.pw) return Infinity;
+      return Math.min(...[11, 12].map(p => cross(sim, N[p - 1], N[7], (st.in[p] ? 0.3 : 0.7) * st.vs, dt)));
+    },
+    logic(c, sim) {
+      const st = c.state, N = c._n, x = sim.E.x;
+      const vg = x[N[7]], vs = x[N[15]] - vg, was = `${st.pw}${st.sr}/${st.q}/${st.oe}`;
+      st.vs = vs; st.pw = vs > 1.5;
+      const ron = 300 / Math.max(vs, 1);
+      for (const s of c._sw) s.Ron = ron;
+      if (!st.pw) { st.sr = 0; st.q = 0; st.flt = []; return was !== `${st.pw}${st.sr}/${st.q}/${st.oe}`; } // registers are lost without power
+      const flt = [], prev = { 11: !!st.in[11], 12: !!st.in[12] };
+      const rd = p => { const n = N[p - 1]; if (sim.E.floating(n)) flt.push(p); return (st.in[p] = readIn(sim, n, vg, vs, !!st.in[p], 0.3, 0.7)); };
+      const ser = rd(14), sck = rd(11), rck = rd(12), clr = rd(10), oe = rd(13);
+      // a latch pulse takes the shift register as it was before a shift on the same edge (clocks tied together: one behind)
+      if (rck && !prev[12]) st.q = st.sr;
+      if (!clr) st.sr = 0;                                            // SRCLR LOW clears the shift register (not the latch)
+      else if (sck && !prev[11]) st.sr = ((st.sr << 1) | (ser ? 1 : 0)) & 0xff;
+      st.oe = oe; st.flt = flt;
+      return was !== `${st.pw}${st.sr}/${st.q}/${st.oe}`;
+    },
+    info: c => {
+      const st = c.state;
+      if (!st.pw) return [['Supply', 'unpowered'], ['Outputs', 'off (chip unpowered)']];
+      const r = [['Supply', `${st.vs.toFixed(2)} V`], ['Shift register QA→QH', bits8(st.sr)], ['Outputs QA→QH', st.oe ? 'off: OE is HIGH' : bits8(st.q)]];
+      if (st.flt?.length) r.push(['Floating inputs', 'pin ' + st.flt.join(', ')]);
+      return r;
+    },
+  },
+  l293d: {
+    name: 'L293D motor driver', label: 'L293D', cat: 'Chips', kind: 'fixed', dip: 16, prefix: 'U', dyn: 3,
+    thermal: { Rth: 60, Cth: 0.5, warn: 110, burn: 260 },
+    desc: 'Dual H-bridge: drives two DC motors both ways, 600 mA per channel, with built-in flyback diodes. Logic power on VCC1 (5 V), motor power on VCC2 (4.5–36 V)',
+    pinNames: ['1,2EN', '1A', '1Y', 'GND', 'GND', '2Y', '2A', 'VCC2', '3,4EN', '3A', '3Y', 'GND', 'GND', '4Y', '4A', 'VCC1'],
+    build(c, N, ctx) {
+      const st = c.state, g = N[3], v1 = N[15], v2 = N[7];
+      st.hi = st.hi || [false, false, false, false]; st.lo = st.lo || [false, false, false, false]; st.in = st.in || {};
+      // the four GND pins are one lead frame inside (it carries the heat away); 16 mA logic and 3 mA motor-side bias
+      const devs = [new Resistor(g, N[4], 0.01), new Resistor(g, N[11], 0.01), new Resistor(g, N[12], 0.01),
+        new Resistor(v1, g, 300), new Resistor(v2, g, 3000), new Diode(g, v1, SUBSTRATE), new Diode(g, v2, SUBSTRATE)];
+      c._ch = L293_CH.map((ch, k) => {
+        const y = N[ch.y - 1], h = ctx.node(), l = ctx.node();
+        const dh = new Diode(h, y, L293_HI), dl = new Diode(l, g, L293_LO);
+        devs.push(new Switch(v2, h, () => st.hi[k], 0.05), dh, new Switch(y, l, () => st.lo[k], 0.05), dl, new Diode(y, v2, CLAMP), new Diode(g, y, CLAMP));
+        return { dh, dl };
+      });
+      return devs;
+    },
+    hint(c, sim, dt) {
+      const st = c.state, N = c._n;
+      if (!st.pw) return Infinity;
+      return Math.min(...[1, 2, 7, 9, 10, 15].map(p => cross(sim, N[p - 1], N[3], st.in[p] ? 1.5 : 2.3, dt)));
+    },
+    logic(c, sim) {
+      const st = c.state, N = c._n, x = sim.E.x, E = sim.E;
+      const vg = x[N[3]], was = `${st.pw}${st.hi}${st.lo}`;
+      st.v1 = x[N[15]] - vg; st.v2 = x[N[7]] - vg;
+      st.pw = st.v1 > 4 && !st.tsd;                                   // logic needs 4.5–7 V on VCC1
+      const flt = [];
+      // TTL inputs: HIGH above 2.3 V, LOW below 1.5 V, so a 3.3 V pin drives them fine
+      const rd = p => {
+        const n = N[p - 1];
+        if (E.floating(n)) { flt.push(p); return (st.in[p] = sim.noise(n)); }
+        const v = x[n] - vg;
+        return (st.in[p] = v > 2.3 ? true : v < 1.5 ? false : !!st.in[p]);
+      };
+      const en = st.pw ? [rd(1), rd(9)] : [false, false];
+      L293_CH.forEach((ch, k) => { const a = st.pw ? rd(ch.a) : false, e = en[k >> 1]; st.hi[k] = e && a; st.lo[k] = e && !a; });
+      st.flt = flt;
+      return was !== `${st.pw}${st.hi}${st.lo}`;
+    },
+    after(c, sim, dt) {
+      const st = c.state;
+      c._io = c._ch.map(({ dh, dl }) => dh.i - dl.i);
+      if ((st.v1 || 0) > 7) vmaxStress(c, sim, st.v1, 7, dt, 'Logic supply VCC1');
+      else vmaxStress(c, sim, st.v2 || 0, 36, dt, 'Motor supply VCC2');
+      // thermal shutdown near 150 °C, back on once it has cooled to about 125 °C
+      const tsd = st.T > 150 ? true : st.T < 125 ? false : !!st.tsd;
+      if (tsd !== !!st.tsd) { st.tsd = tsd; sim.kick(); }
+    },
+    info: c => {
+      const st = c.state, v1 = st.v1 || 0;
+      const r = [['Logic VCC1', v1 > 4 ? `${v1.toFixed(2)} V` : `${v1.toFixed(2)} V: too low, it needs 4.5–7 V`], ['Motor VCC2', `${(st.v2 || 0).toFixed(2)} V`]];
+      if (st.tsd) r.push(['Thermal shutdown', 'too hot: the outputs are off until it cools']);
+      ['1Y', '2Y', '3Y', '4Y'].forEach((nm, k) => {
+        const i = c._io?.[k] || 0;
+        r.push([nm, st.hi[k] ? `HIGH · ${fmt(Math.max(0, i), 'A')} out` : st.lo[k] ? `LOW · ${fmt(Math.max(0, -i), 'A')} in` : 'off (high impedance)']);
+      });
+      if (st.pw && st.flt?.length) r.push(['Floating inputs', 'pin ' + st.flt.join(', ')]);
+      r.push(['Temp', `${st.T.toFixed(0)} °C`]);
+      return r;
+    },
+  },
+  uln2003: {
+    name: 'ULN2003 Darlington array', label: 'ULN2003', cat: 'Chips', kind: 'fixed', dip: 16, prefix: 'U', dyn: 0,
+    thermal: { Rth: 70, Cth: 0.3, warn: 110, burn: 175 },
+    desc: 'Seven Darlington switches to ground, 500 mA and 50 V each. A HIGH input (3.3 V or 5 V) pulls its output LOW. Join COM to the load supply for the built-in flyback diodes',
+    pinNames: ['1B', '2B', '3B', '4B', '5B', '6B', '7B', 'E', 'COM', '7C', '6C', '5C', '4C', '3C', '2C', '1C'],
+    build(c, N, ctx) {
+      const E = N[7], com = N[8], devs = [];
+      c._ch = [];
+      for (let k = 0; k < 7; k++) {
+        const inp = N[k], out = N[15 - k], b1 = ctx.node(), b2 = ctx.node(), e2 = ctx.node();
+        const q1 = new BJT(out, b1, b2, ULN_Q1, 1), q2 = new BJT(out, b2, e2, ULN_Q2, 1);
+        devs.push(new Resistor(inp, b1, 2700), q1, q2, new Resistor(b1, b2, 7200), new Resistor(b2, E, 3000), new Resistor(e2, E, 0.6),
+          new Diode(out, com, ULN_D), new Diode(E, out, SUBSTRATE));
+        c._ch.push({ q1, q2 });
+      }
+      return devs;
+    },
+    info: c => {
+      const r = [];
+      (c._ch || []).forEach(({ q1, q2 }, k) => { const i = q1.ic + q2.ic; if (i > 1e-4) r.push([`Output ${k + 1}C (pin ${16 - k})`, `sinking ${fmt(i, 'A')}`]); });
+      if (!r.length) r.push(['Outputs', 'all off']);
+      r.push(['Temp', `${c.state.T.toFixed(0)} °C`]);
+      return r;
+    },
+  },
   lm393: {
     name: 'LM393 comparator', label: 'LM393', cat: 'Chips', kind: 'fixed', dip: 8, prefix: 'U', dyn: 3, thermal: TH.dip,
     desc: 'Dual comparator with open-collector outputs: needs a pull-up resistor! 2–36 V',
@@ -521,12 +751,24 @@ export const PARTS = {
       const vg = x[N[3]], vs = x[N[7]] - vg;
       const w = [st.pw, st.lo[0], st.lo[1]];
       st.vs = vs; st.pw = vs > 1.8;
-      const rv = n => (E.floating(n) ? (sim.noise(n) ? 1e3 : -1e3) : x[n]);
-      st.lo[0] = rv(N[1]) > rv(N[2]);
-      st.lo[1] = rv(N[5]) > rv(N[4]);
+      if (!st.pw) {
+        // no supply, no comparators: both open-collector output transistors are off, so the outputs are open (high-Z)
+        st.lo[0] = st.lo[1] = false; st.flt = [];
+      } else {
+        // a floating input picks up noise, so its comparator chatters (a real LM393 does too)
+        const rv = n => (E.floating(n) ? (sim.noise(n) ? 1e3 : -1e3) : x[n]);
+        st.lo[0] = rv(N[1]) > rv(N[2]);
+        st.lo[1] = rv(N[5]) > rv(N[4]);
+        st.flt = [2, 3, 5, 6].filter(p => E.floating(N[p - 1]));
+      }
       return w[0] !== st.pw || w[1] !== st.lo[0] || w[2] !== st.lo[1];
     },
-    info: c => [['Supply', c.state.pw ? `${c.state.vs.toFixed(2)} V` : 'unpowered'], ['OUT1', c.state.lo[0] ? 'pulled LOW' : 'open'], ['OUT2', c.state.lo[1] ? 'pulled LOW' : 'open']],
+    info: c => {
+      const st = c.state, out = k => (!st.pw ? 'open (chip unpowered)' : st.lo[k] ? 'pulled LOW' : 'open');
+      const r = [['Supply', st.pw ? `${st.vs.toFixed(2)} V` : 'unpowered'], ['OUT1', out(0)], ['OUT2', out(1)]];
+      if (st.pw && st.flt?.length) r.push(['Floating inputs', 'pin ' + st.flt.join(', ')]);
+      return r;
+    },
   },
   lm358: {
     name: 'LM358 op-amp', label: 'LM358', cat: 'Chips', kind: 'fixed', dip: 8, prefix: 'U', dyn: 3, thermal: TH.dip,
@@ -535,7 +777,9 @@ export const PARTS = {
     build(c, N, ctx) {
       const st = c.state, vcc = N[7], gnd = N[3];
       st.a = st.a || [{}, {}];
-      const devs = [new Diode(gnd, vcc, SUBSTRATE)];
+      // the 1 MΩ is the chip's own leakage from VCC to GND: unpowered, VCC sits at GND instead of floating (the solver
+      // used to wander off to kilovolts there, and the 'Supply' read and the overvoltage check followed it)
+      const devs = [new Diode(gnd, vcc, SUBSTRATE), new Resistor(vcc, gnd, 1e6)];
       [[2, 1, 0], [4, 5, 6]].forEach(([ip, inn, o], k) => {
         const X = ctx.node();
         devs.push(new Resistor(X, gnd, 1.6e7), new Capacitor(X, gnd, 1e-9, st.a[k]));
@@ -544,7 +788,9 @@ export const PARTS = {
       return devs;
     },
     after(c, sim, dt) { const N = c._n, x = sim.E.x; vmaxStress(c, sim, x[N[7]] - x[N[3]], 32, dt, 'Supply'); c.state.vs = x[N[7]] - x[N[3]]; },
-    info: c => [['Supply', `${(c.state.vs || 0).toFixed(2)} V`]],
+    info: c => ((c.state.vs || 0) < 2.5
+      ? [['Supply', (c.state.vs || 0) < 0.5 ? 'unpowered' : `${c.state.vs.toFixed(2)} V: too low, it needs 3–32 V`], ['Outputs', 'off (chip unpowered)']]
+      : [['Supply', `${c.state.vs.toFixed(2)} V`]]),
   },
   sevenseg: {
     name: '7-segment display', cat: 'Output', kind: 'fixed', prefix: 'DS', thermal: { ...TH.led, Cth: 0.01, Rth: 150 },
@@ -661,9 +907,11 @@ function opamp(Vv, I) {
   const icl = 1e-2 * w * (softplus((rel - hi - 0.4) / w) - softplus((lo - 0.4 - rel) / w));
   const cl = lo + w * softplus((rel - lo) / w) - w * softplus((rel - hi) / w);
   const vt = vg + cl;
-  const Il = 0.04, io = Il * Math.tanh((vt - vo) / (Il * 30));
-  const src = 0.5 * (io + Math.sqrt(io * io + 1e-12)), snk = io - src;
-  const iq = 3.5e-4 * sigmoid((vcc - vg - 1) / 0.2);
+  // the output stage runs on the supply: with less than about 2 V across the chip it lets go of the output (high-Z),
+  // so an unpowered op-amp no longer holds its outputs LOW
+  const pw = sigmoid((vcc - vg - 2) / 0.15), Il = 0.04, io = pw * Il * Math.tanh((vt - vo) / (Il * 30));
+  const src = 0.5 * (io + Math.sqrt(io * io + 1e-12 * pw * pw)), snk = io - src;   // the smoothing's 0.5 µA goes too
+  const iq = 3.5e-4 * sigmoid((vcc - vg - 1.5) / 0.1);   // quiescent current: none to speak of below 1 V
   I[0] = 0; I[1] = 0;
   I[2] = -ig + icl;
   I[3] = -io;
@@ -689,11 +937,12 @@ export const SANDBOX = [
   ['led', { color: 'red' }], ['led', { color: 'yellow' }], ['led', { color: 'green' }], ['led', { color: 'blue' }], ['led', { color: 'white' }], ['rgbled', {}],
   ['ceramic', { C: 100e-9 }], ['elcap', { C: 100e-6, Vr: 16 }], ['inductor', { L: 10e-3 }],
   ['diode', { model: '1N4148' }], ['diode', { model: '1N4007' }], ['diode', { model: '1N5819' }], ['diode', { model: 'Zener 5.1V' }],
-  ['npn', { model: '2N3904' }], ['npn', { model: '2N2222' }], ['pnp', { model: '2N3906' }],
-  ['nmos', { model: '2N7000' }], ['nmos', { model: 'IRLZ44N' }], ['pmos', { model: 'BS250' }], ['pmos', { model: 'IRF4905' }],
+  ['npn', { model: '2N3904' }], ['npn', { model: '2N2222' }], ['npn', { model: 'BC547' }], ['pnp', { model: '2N3906' }],
+  ['nmos', { model: '2N7000' }], ['nmos', { model: 'IRLZ44N' }], ['nmos', { model: 'IRF540N' }], ['pmos', { model: 'BS250' }], ['pmos', { model: 'IRF4905' }],
   ['button', {}], ['slide', {}], ['relay', {}],
   ['ldr', {}], ['ntc', {}],
-  ['ne555', {}], ['hc00', {}], ['hc02', {}], ['hc04', {}], ['hc08', {}], ['hc32', {}], ['hc86', {}], ['cd4017', {}], ['lm393', {}], ['lm358', {}], ['reg7805', {}],
+  ['ne555', {}], ['hc00', {}], ['hc02', {}], ['hc04', {}], ['hc08', {}], ['hc32', {}], ['hc86', {}], ['cd4017', {}], ['hc595', {}], ['lm393', {}], ['lm358', {}],
+  ['l293d', {}], ['uln2003', {}], ['reg7805', {}], ['lm317', {}],
   ['lamp', {}], ['motor', {}], ['buzzer', {}], ['piezo', {}], ['speaker', {}], ['sevenseg', {}],
 ];
 

@@ -581,6 +581,7 @@ FIX.npn = ctx => to92(ctx, ctx.P.model || '2N3904');
 FIX.pnp = ctx => to92(ctx, ctx.P.model || '2N3906');
 FIX.nmos = FIX.pmos = ctx => (FETS[ctx.P.model]?.pkg === 'TO220' ? to220(ctx, ctx.P.model, ctx.c.type === 'nmos' ? 'N-MOSFET' : 'P-MOSFET') : to92(ctx, ctx.P.model || '2N7000'));
 FIX.reg7805 = ctx => to220(ctx, '7805', '+5 V REG');
+FIX.lm317 = ctx => to220(ctx, 'LM317', 'ADJ REG');
 
 function buildFixed(ctx) {
   const c = ctx.c;

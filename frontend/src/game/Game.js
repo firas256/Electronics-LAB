@@ -5,13 +5,26 @@ import { PARTS, pinsOf, rotXY, displayName, fmt } from '../sim/parts.js';
 import { LEVELS, SANDBOX, setupSim, autoBody } from '../sim/levels.js';
 import { Sound } from '../sim/audio.js';
 import { NEEDS, BRIEFS, IDENTITY, sameIdentity } from './missions.js';
-import { api } from './api.js';
+import { api } from '../shared/api.js';
 
 export const ALL = [...LEVELS, SANDBOX];
+
+// a part with legs on both sides of the centre channel (rows a–e are y 3–7, rows f–j are y 10–14)
+export const straddles = c => { const ys = pinsOf(c).map(p => p.y); return ys.some(y => y >= 3 && y <= 7) && ys.some(y => y >= 10 && y <= 14); };
+// what the hover text says about the voltage at a hole: nothing for an empty strip, “floating” when the strip has no
+// path to the supply (the solver's leftover nanovolts there mean nothing), else the voltage
+function voltText(sim, x, y) {
+  const v = sim.vAt(x, y);
+  if (v === null || !(Math.abs(v) < 1e4)) return '';
+  return sim.floatingAt(x, y) ? ' · floating (not connected)' : ` · ${fmt(Math.abs(v) < 5e-4 ? 0 : v, 'V')}`;
+}
 LEVELS.forEach(L => { L.need = NEEDS[L.id] || []; if (BRIEFS[L.id]) L.brief = BRIEFS[L.id]; });
 SANDBOX.need = [];
 SANDBOX.brief = 'Every part, unlimited. Click a part to change its value. A 555 blinker is already running: try the oscilloscope on it.';
 
+// how long the see-through inspector (endPinPeek) stays after the pin is let go: the gaps between the pins of the drawing
+// are crossed without the drawer and the camera swinging back and forth
+export const PIN_PEEK_LINGER = 700;
 export const PROBES = {
   red: { name: 'red probe', col: '#e0392b' }, black: { name: 'black probe (COM)', col: '#25262a' },
   ch1: { name: 'CH1 probe', col: '#f2c418' }, ch2: { name: 'CH2 probe', col: '#29c7e6' }, gnd: { name: 'scope ground clip', col: '#3a3d42' },
@@ -42,7 +55,10 @@ export class Game {
     this.ch = new Map(); this.ver = {};
     this.li = 0; this.level = null; this.sim = null;
     this.tool = null; this.pending = null; this.rot = 0; this.sel = null;
-    this.hoverHole = null; this.hoverComp = null; this.drag = null; this.ghost = null; this.mouse = null;
+    this.hoverHole = null; this.hoverComp = null; this.drag = null; this.ghost = null; this.mouse = null; this.pinHL = null;
+    this.selectHint = null; // a placed part under the pointer that a click would select (a part is in hand but can't go there)
+    this.pinPeek = false; this.pinCard = null; this.peekEnded = false; // see endPinPeek()
+    this.placedN = 0; // parts placed since the current tool was picked
     this.paused = false; this.speed = 1; this.showFlow = true; this.showVolt = false;
     this.hints = 0; this.burnt = false; this.undoS = []; this.redoS = [];
     this.testing = false; this.testText = ''; this.result = null; this.probe = null;
@@ -128,24 +144,28 @@ export class Game {
     this.snd.unlock();
     const same = this.tool && this.tool.type === entry.type && JSON.stringify(this.tool.props) === JSON.stringify(entry.props) && this.tool.label === extra.label;
     this.tool = same ? null : { type: entry.type, props: { ...entry.props }, name: entry.name, label: extra.label, tag: extra.tag };
-    this.pending = null; this.probe = null; this.sel = null; this.rot = 0; this.ghost = null;
+    this.pending = null; this.probe = null; this.sel = null; this.rot = 0; this.ghost = null; this.selectHint = null; this.placedN = 0;
     this.emit();
   }
   setWireColor(k, recolorSelected = false) { this.wireColor = k; api.setSetting('wireColor', k); if (recolorSelected && this.sel?.type === 'wire' && !this.sel.locked) { this.pushUndo(); this.sel.props.color = k; this.changed(); } else this.emit(); }
   cancel() {
     if (this.pending) this.pending = null;
-    else if (this.tool) this.tool = null;
+    else if (this.tool) { this.tool = null; this.placedN = 0; }
     else if (this.probe) this.probe = null;
     else this.sel = null;
-    this.ghost = null;
+    this.ghost = null; this.selectHint = null;
     this.emit();
   }
   get modeText() {
     if (this.probe) return `Click a hole to touch the ${PROBES[this.probe].name} to it · Esc to stop`;
     if (!this.tool) return '';
     const t = this.tool, def = PARTS[t.type], pn = def.pinNamesOf({ type: t.type, props: { ...(def.props || {}), ...t.props } });
-    const name = t.type === 'wire' ? 'wire' : (def.label || def.name).toLowerCase();
-    if (def.kind === 'fixed') return `Place the ${name} · R rotates · Esc cancels`;
+    // the catalog name in running text: "Red LED" → "red LED"; "IRF540N N-channel MOSFET", "NE555" and "Zener" stay as they are
+    const name = t.type === 'wire' ? 'wire' : (t.name || def.label || def.name).replace(/^(?!Zener)[A-Z](?=[a-z])/, ch => ch.toLowerCase());
+    // after the first one the tool stays in the hand: say so, and how to get back to selecting parts
+    const more = this.placedN > 0 && !this.pending;
+    if (def.kind === 'fixed') return more ? `Click to place another ${name} · click a part to select it · R rotates · Esc stops placing` : `Place the ${name} · R rotates · Esc cancels`;
+    if (more) return `Click to place another ${name} · click a part to select it · Esc stops placing`;
     const lead = (i, n) => (/^[12]$/.test(n || '') || !n ? ['first', 'second'][i] + ' lead' : `${n} lead`);
     if (!this.pending) return t.type === 'wire' ? 'Click the hole where the wire starts' : `Click a hole for the ${lead(0, pn[0])} of the ${name}`;
     return t.type === 'wire' ? 'Click the hole where the wire ends · Esc cancels' : `Now the ${lead(1, pn[1])} · Esc cancels`;
@@ -203,12 +223,40 @@ export class Game {
     }
     return { ok, bad, good };
   }
-  fixedAt(type, rot, wx, wy) {
+  // anchor (c.at) of a fixed part whose footprint centre is at (wx, wy), unrounded
+  fixedIdeal(type, rot, wx, wy) {
     const fp = PARTS[type].fp; let cx = 0, cy = 0;
     for (const [x, y] of fp) { cx += x; cy += y; }
     cx /= fp.length; cy /= fp.length;
     const [rx, ry] = rotXY(cx, cy, rot);
-    return { x: Math.round(wx - rx), y: Math.round(wy - ry) };
+    return { x: wx - rx, y: wy - ry };
+  }
+  fixedAt(type, rot, wx, wy) {
+    const p = this.fixedIdeal(type, rot, wx, wy);
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  }
+  // A fixed part at the anchor nearest to `ideal` where every leg has its own free hole. Other parts go exactly where
+  // they are pointed (or show red where they don't fit). Chips (DIP) belong across the centre channel: with plain rounding
+  // only a one-row band (body centre 8.0–9.0) puts both rows of legs either side of it, and anywhere else the legs land
+  // in the channel and the chip shows red over free holes. So a chip takes the nearest spot where all its legs fit,
+  // counting a spot across the channel two rows nearer: aimed anywhere from row d to row h it straddles the channel, and
+  // only aimed well inside one half does it sit there (its facing legs then share strips). Returns { c, ok, bad, good }.
+  fitFixed(c, ideal, ignore) {
+    const at = { x: Math.round(ideal.x), y: Math.round(ideal.y) };
+    const exact = { ...c, at };
+    const v = this.validate(exact, ignore);
+    if (!PARTS[c.type].chip) return { c: exact, ...v };
+    let best = null;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const cand = { ...c, at: { x: at.x + dx, y: at.y + dy } };
+      const raw = Math.hypot(cand.at.x - ideal.x, cand.at.y - ideal.y);
+      if (raw > 3.2) continue;
+      const w = this.validate(cand, ignore);
+      if (!w.ok) continue;
+      const d = raw - (straddles(cand) ? 2 : 0);
+      if (!best || d < best.d - 1e-9) best = { d, cand, w };
+    }
+    return best ? { c: best.cand, ...best.w } : { c: exact, ...v };
   }
   toolComp() {
     const t = this.tool, def = PARTS[t.type];
@@ -223,7 +271,7 @@ export class Game {
     this.assignLabel(c, this.tool);
     if (PARTS[c.type].kind === 'float') c.body = autoBody(this.sim, c);
     if (this.tool?.label) this.tool = null; // a mission part is placed once
-    this.pending = null; this.ghost = null;
+    this.pending = null; this.ghost = null; this.placedN++;
     this.snd.tick();
     this.changed();
   }
@@ -289,7 +337,7 @@ export class Game {
   }
   pointerMove(pick) {
     this.mouse = pick;
-    const d = this.drag;
+    const d = this.drag, was = this.selectHint, ghostWas = this.ghost?.ok;
     const hh = pick.hole, hc = this.tool || this.probe ? null : pick.comp;
     const hoverChanged = (hh?.x !== this.hoverHole?.x || hh?.y !== this.hoverHole?.y) || hc !== this.hoverComp;
     this.hoverHole = hh; this.hoverComp = hc;
@@ -305,7 +353,7 @@ export class Game {
       }
     }
     this.computeGhost();
-    if (hoverChanged || d?.kind === 'move') this.updateTip();
+    if (hoverChanged || d?.kind === 'move' || this.selectHint !== was || this.ghost?.ok !== ghostWas || this.tool) this.updateTip();
   }
   pointerUp(pick) {
     const d = this.drag; this.drag = null;
@@ -344,7 +392,7 @@ export class Game {
       this.emit('board');
     }
   }
-  pointerLeave() { this.hoverHole = null; this.hoverComp = null; this.mouse = null; this.ghost = null; this.updateTip(); }
+  pointerLeave() { this.hoverHole = null; this.hoverComp = null; this.selectHint = null; this.mouse = null; this.ghost = null; this.updateTip(); }
   pointerCancel() {
     if (this.drag?.kind === 'press') { this.drag.c.state.pressed = false; this.sim.kick(); }
     this.drag = null; this.ghost = null;
@@ -360,7 +408,10 @@ export class Game {
     const m = this.mouse, c = d.c, def = PARTS[c.type];
     const dx = Math.round(m.wx - d.wx0), dy = Math.round(m.wy - d.wy0);
     const cand = { ...c, props: c.props, state: c.state };
-    if (def.kind === 'fixed') { cand.at = { x: d.orig.at.x + dx, y: d.orig.at.y + dy }; return cand; }
+    if (def.kind === 'fixed') {
+      const fit = this.fitFixed(cand, { x: d.orig.at.x + (m.wx - d.wx0), y: d.orig.at.y + (m.wy - d.wy0) }, c);
+      cand.at = fit.c.at; return cand;
+    }
     cand.pins = d.orig.pins.map(p => ({ ...p }));
     if (def.kind === 'float') {
       cand.body = { ...d.orig.body };
@@ -372,9 +423,12 @@ export class Game {
     else cand.pins = cand.pins.map(p => ({ x: p.x + dx, y: p.y + dy }));
     return cand;
   }
+  // The ghost of the part in hand (or of the part being dragged) under the pointer, and selectHint: with a part in hand,
+  // a click on a placed part where the new one can't go selects that part instead (and puts the tool down), so the
+  // ghost is hidden there and the part is outlined.
   computeGhost(dd) {
     const m = this.mouse, d = dd || this.drag;
-    this.ghost = null;
+    this.ghost = null; this.selectHint = null;
     if (!m) return;
     if (d && d.kind === 'move') {
       const cand = this.moveCandidate(d);
@@ -385,14 +439,19 @@ export class Game {
     }
     if (!this.tool || d?.kind === 'camera') return;
     const t = this.tool, def = PARTS[t.type], occ = this.sim.occupancy();
+    const under = m.comp && this.sim.comps.includes(m.comp) ? m.comp : null;
     if (def.kind === 'fixed') {
-      const c = { ...this.toolComp(), at: this.fixedAt(t.type, this.rot, m.wx, m.wy), rot: this.rot };
-      this.ghost = { c, ...this.validate(c) };
+      // chips are aimed at by their body, which stands above the board: Scene3D also gives the pointer on that plane
+      const bx = def.chip && m.bx !== undefined ? m.bx : m.wx, by = def.chip && m.by !== undefined ? m.by : m.wy;
+      this.ghost = this.fitFixed({ ...this.toolComp(), rot: this.rot }, this.fixedIdeal(t.type, this.rot, bx, by));
+      if (!this.ghost.ok && under) { this.ghost = null; this.selectHint = under; }
       return;
     }
     const h = m.hole;
     if (!this.pending) {
-      if (h) this.ghost = { good: this.freeAt(occ, h) ? [h] : [], bad: this.freeAt(occ, h) ? [] : [h] };
+      const free = !!h && this.freeAt(occ, h);
+      if (!free && under) this.selectHint = under;
+      else if (h) this.ghost = { good: free ? [h] : [], bad: free ? [] : [h] };
       return;
     }
     const end = h || { x: Math.round(m.wx), y: Math.round(m.wy) };
@@ -404,7 +463,10 @@ export class Game {
   }
   toolClick(pick) {
     const t = this.tool, def = PARTS[t.type];
+    this.mouse = pick;
     this.computeGhost();
+    const part = this.selectHint;
+    if (part) { this.tool = null; this.pending = null; this.ghost = null; this.selectHint = null; this.placedN = 0; this.sel = part; this.emit(); this.updateTip(); return; }
     if (def.kind === 'fixed') {
       if (this.ghost?.ok) this.place(this.ghost.c);
       else this.toast('Every leg needs its own free hole', 'info');
@@ -423,21 +485,50 @@ export class Game {
   }
   rotateTool() { if (this.tool && PARTS[this.tool.type].kind === 'fixed') { this.rot = (this.rot + 1) & 3; this.computeGhost(); this.emit('board'); return true; } return false; }
 
+  // A pin pointed at in the selected part's pinout drawing (pin from src/shared/pinout): its hole glows on the board.
+  highlightPin(c, pin) {
+    const was = this.pinHL;
+    this.pinHL = c && pin && Number.isInteger(pin.index) ? { c, index: pin.index, pin } : null;
+    if (this.pinHL) this.peekEnded = false;
+    this.updateTip();
+    if (!!was !== !!this.pinHL || was?.index !== this.pinHL?.index) this.emit('pin');
+  }
+  // On a narrow screen the inspector drawer covers the board, so while a pin is pointed at the drawer turns
+  // see-through around its pinout card (ElectronicsApp sets pinPeek, PartPinout gives the card as pinCard and Scene3D
+  // slides the board until the lit hole is clear of the card). A tap beside the card ends it.
+  endPinPeek() { this.peekEnded = true; this.highlightPin(null); this.emit('pinreset'); }
+  // the hole of the highlighted pin, while its part is still selected and on the board
+  pinHole() {
+    const h = this.pinHL;
+    return h && h.c === this.sel && this.sim?.comps.includes(h.c) ? pinsOf(h.c)[h.index] || null : null;
+  }
+
   // hover text
   updateTip() {
     const sim = this.sim;
     let s = '';
-    if (this.hoverComp && !this.tool && !this.probe) {
+    const ph = this.hoverHole || this.hoverComp ? null : this.pinHole();
+    if (ph) {
+      const { c, pin } = this.pinHL;
+      s = `${displayName(c)} pin ${pin.n} (${pin.name}) → ${holeName(ph.x, ph.y)}` + voltText(sim, ph.x, ph.y);
+    } else if (this.tool && this.selectHint) {
+      const c = this.selectHint;
+      s = `${c.label ? (c.tag && c.tag !== c.label ? c.tag : c.label) + ' · ' : ''}${c.type === 'wire' ? 'Jumper wire' : displayName(c)} · click to select it`;
+    } else if (this.tool && PARTS[this.tool.type].chip && this.ghost?.ok && !this.ghost.moving && !straddles(this.ghost.c)) {
+      // a chip on one side of the channel: some of its legs share a strip, so they are joined
+      s = this.rot & 1 ? 'Turned this way its legs share strips and are joined. Press R to turn it, then aim at the centre gap'
+        : 'Not across the centre gap: facing legs would share a strip. Aim at the gap to put the chip across it';
+    } else if (this.hoverComp && !this.tool && !this.probe) {
       const c = this.hoverComp, def = PARTS[c.type];
       s = `${c.label ? (c.tag && c.tag !== c.label ? c.tag : c.label) + ' · ' : ''}${c.type === 'wire' ? 'Jumper wire' : displayName(c)}`;
       if (c.burned) s += ' · burned out';
       else if (c._i !== undefined && c.type !== 'testpoint') s += ` · ${fmt(Math.abs(c._i), 'A')}`;
-      if (c.type === 'testpoint' && c._n) s += ` · ${fmt(sim.E.x[c._n[0]] - sim.refV(), 'V')}`;
+      if (c.type === 'testpoint' && c._n) { const p = pinsOf(c)[0]; s += voltText(sim, p.x, p.y); }
       if (def.interact === 'knob') s += ' · drag the knob or scroll to turn';
       else if (def.interact === 'press') s += ' · hold to press';
     } else if (this.hoverHole) {
-      const h = this.hoverHole, v = sim.vAt(h.x, h.y), occ = sim.occupancy().get(h.x + ',' + h.y);
-      s = holeName(h.x, h.y) + (v !== null && Math.abs(v) < 1e4 ? ` · ${fmt(v, 'V')}` : '') + (occ ? ` · ${occ.label || PARTS[occ.type].name}` : '');
+      const h = this.hoverHole, occ = sim.occupancy().get(h.x + ',' + h.y);
+      s = holeName(h.x, h.y) + voltText(sim, h.x, h.y) + (occ ? ` · ${occ.label || PARTS[occ.type].name}` : '');
     }
     if (s !== this.tip) { this.tip = s; this.emit('tip'); }
   }

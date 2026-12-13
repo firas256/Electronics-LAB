@@ -1,22 +1,6 @@
-:root {
-  --bg: #121418; --panel: #1a1d22; --panel2: #21252b; --panel3: #2a2f36; --line: #2f343c; --line2: #3a4049;
-  --ink: #eceef1; --ink2: #c4cad1; --mute: #8f99a4; --acc: #ff5b45; --acc2: #ff7a62; --accbg: rgba(255, 91, 69, 0.12);
-  --ok: #34d17a; --bad: #ff4a3a; --warn: #ffb23e; --cy: #29c7e6;
-  --r: 10px; --head: 58px; --cat: 300px; --side: 360px;
-  --f-h: "Chakra Petch", "Inter", system-ui, sans-serif; --f-b: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --f-m: "Share Tech Mono", ui-monospace, monospace;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; min-width: 0; }
-html, body, #root { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--f-b); overflow: hidden; -webkit-font-smoothing: antialiased; }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-button:disabled { cursor: default; opacity: 0.4; }
-:focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
-kbd { font: 600 11px var(--f-b); padding: 1px 5px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; color: var(--mute); background: var(--panel); }
-h1, h2, h3 { font-family: var(--f-h); margin: 0; letter-spacing: 0.01em; }
-.mute { color: var(--mute); }
-.boot { display: grid; place-items: center; height: 100%; font: 600 18px var(--f-h); color: var(--mute); }
+:root { --r: 10px; --head: 58px; --cat: 300px; --side: 360px; }
+/* Electronics Lab styles. Colours, fonts and base element rules live in shared/shell.css. */
+body { overflow: hidden; }
 
 /* ---------- layout ---------- */
 .app { height: 100%; display: grid; grid-template-columns: var(--cat) minmax(0, 1fr) var(--side); grid-template-rows: var(--head) minmax(0, 1fr); grid-template-areas: "top top top" "cat stage side"; }
@@ -27,7 +11,6 @@ h1, h2, h3 { font-family: var(--f-h); margin: 0; letter-spacing: 0.01em; }
 
 /* ---------- header ---------- */
 .top { display: flex; align-items: center; gap: 14px; padding: 0 14px; background: linear-gradient(#1c1f24, #17191d); border-bottom: 1px solid var(--line); z-index: 20; }
-.brand { display: flex; align-items: center; gap: 10px; font: 700 18px var(--f-h); white-space: nowrap; }
 .lvbtn { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; height: 44px; padding: 0 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r); }
 .lvbtn:hover { border-color: var(--line2); background: var(--panel3); }
 .lvbtn .ch { font-size: 11px; color: var(--mute); grid-column: 1; }
@@ -54,7 +37,7 @@ h1, h2, h3 { font-family: var(--f-h); margin: 0; letter-spacing: 0.01em; }
 .groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 4px; }
 .chip { height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel2); font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
 .chip:hover { border-color: var(--line2); background: var(--panel3); }
-.chip.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.chip.on { background: var(--acc); border-color: var(--acc); color: #1d0b07; font-weight: 600; }
 .cat-list { flex: 1; overflow-y: auto; padding: 4px 12px 24px; scrollbar-width: thin; }
 .cat-list h3 { font: 600 12px var(--f-h); color: var(--mute); margin: 14px 4px 6px; letter-spacing: 0.04em; }
 .part { border-radius: var(--r); border: 1px solid transparent; margin-bottom: 4px; }
@@ -161,7 +144,7 @@ select, .save input { height: 36px; border-radius: 8px; border: 1px solid var(--
 .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
 .btn { height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line2); background: var(--panel3); font-weight: 600; font-size: 13.5px; }
 .btn:hover:not(:disabled) { background: #343a42; }
-.btn.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+.btn.primary { background: var(--acc); border-color: var(--acc); color: #1d0b07; font-weight: 600; }
 .btn.primary:hover:not(:disabled) { background: var(--acc2); }
 .btn.ghost { background: transparent; }
 .btn.warn { border-color: var(--warn); color: var(--warn); }
@@ -271,11 +254,17 @@ select, .save input { height: 36px; border-radius: 8px; border: 1px solid var(--
   .tip { bottom: 60px; left: 8px; }
 }
 @media (max-width: 480px) {
-  .brand { display: none; }
   .lvbtn { grid-template-columns: auto; }
   .lvbtn svg { display: none; }
   .tools .hbtn[aria-label="Simulation speed"], .tools .hbtn[aria-label="Mute"], .tools .hbtn[aria-label="Sound on"] { display: none; }
   .hbtn { min-width: 32px; padding: 0 4px; }
   .env { display: none; }
 }
+/* narrow screens: while a pin in the inspector's pinout is pointed at, the drawer turns see-through around the pinout
+   card so the lit hole on the board shows (nothing moves under the pointer, so it stays on the pin) */
+.pin-peek .side { background: transparent; box-shadow: none; border-color: transparent; scrollbar-width: none; }
+.pin-peek .side * { visibility: hidden; }
+.pin-peek .side .po-insp, .pin-peek .side .po-insp * { visibility: visible; }
+.pin-peek .side .po-insp { background: var(--panel); border-radius: 12px; box-shadow: 0 0 0 10px var(--panel), 0 8px 30px 10px rgba(0, 0, 0, 0.45); }
+.po-peek-note { margin: 0; font-size: 12.5px; color: var(--mute); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

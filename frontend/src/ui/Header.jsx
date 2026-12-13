@@ -1,6 +1,7 @@
 import { useGame, game } from './hooks.js';
 import { LEVELS } from '../sim/levels.js';
-import { I, Logo } from './icons.jsx';
+import { I } from './icons.jsx';
+import LabSwitch from '../shared/LabSwitch.jsx';
 
 const B = ({ on, label, onClick, children, disabled, cls = '' }) => (
   <button className={`hbtn ${cls}${on ? ' on' : ''}`} onClick={onClick} aria-label={label} title={label} aria-pressed={on === undefined ? undefined : !!on} disabled={disabled}>{children}</button>
@@ -11,7 +12,7 @@ export default function Header({ drawer, setDrawer }) {
   const L = game.level;
   return (
     <header className="top">
-      <div className="brand"><Logo /><span>Electronics Lab</span></div>
+      <LabSwitch current="electronics" />
       <button className="lvbtn" onClick={() => game.openLevels()} aria-label="Choose a mission">
         <span className="ch">{L?.sandbox ? 'Free build' : `${L?.chapter ?? ''} · ${game.li + 1} / ${LEVELS.length}`}</span>
         <span className="ti">{L?.title ?? ''}</span>

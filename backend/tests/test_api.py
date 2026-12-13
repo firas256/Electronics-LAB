@@ -61,3 +61,45 @@ def test_settings(client):
 def test_site_message_when_not_built(client):
     r = client.get("/")
     assert r.status_code == 200 and "not built" in r.text
+
+
+def test_designs_are_kept_per_lab(client):
+    e = client.post("/api/designs", json={"name": "Blinker", "data": {"sim": {"comps": [1]}}}).json()
+    m = client.post("/api/designs", json={"name": "Gearbox", "kind": "mechanics", "data": {"parts": [1, 2]}}).json()
+    r = client.post("/api/designs", json={"name": "Arm", "kind": "robotics", "data": {"devices": [1, 2, 3]}}).json()
+    assert (e["kind"], m["kind"], r["kind"]) == ("electronics", "mechanics", "robotics")
+    assert (e["parts"], m["parts"], r["parts"]) == (1, 2, 3)
+    assert [d["id"] for d in client.get("/api/designs").json()["designs"]] == [e["id"]]
+    assert [d["id"] for d in client.get("/api/designs?kind=robotics").json()["designs"]] == [r["id"]]
+    assert len(client.get("/api/designs?kind=all").json()["designs"]) == 3
+    assert client.post("/api/designs", json={"name": "x", "kind": "chemistry", "data": {}}).status_code == 422
+
+
+def test_design_names_are_trimmed_and_never_blank(client):
+    d = client.post("/api/designs", json={"name": "  Robot   arm ", "kind": "robotics", "data": {"devices": []}})
+    assert d.status_code == 201 and d.json()["name"] == "Robot arm"
+    assert client.post("/api/designs", json={"name": "   ", "kind": "robotics", "data": {}}).status_code == 422
+    assert client.put(f"/api/designs/{d.json()['id']}", json={"name": " \t "}).status_code == 422
+    assert client.get(f"/api/designs/{d.json()['id']}").json()["name"] == "Robot arm"
+
+
+def test_save_over_a_design_replaces_its_data_and_moves_it_to_the_top(client):
+    a = client.post("/api/designs", json={"name": "Arm", "kind": "robotics", "data": {"devices": [1]}}).json()
+    b = client.post("/api/designs", json={"name": "Car", "kind": "robotics", "data": {"devices": [1, 2]}}).json()
+    assert [d["id"] for d in client.get("/api/designs?kind=robotics").json()["designs"]] == [b["id"], a["id"]]
+    up = client.put(f"/api/designs/{a['id']}", json={"data": {"devices": [1, 2, 3, 4]}}).json()
+    assert up["name"] == "Arm" and up["parts"] == 4 and up["updated"] >= a["updated"] and up["created"] == a["created"]
+    assert client.get(f"/api/designs/{a['id']}").json()["data"] == {"devices": [1, 2, 3, 4]}
+    assert [d["id"] for d in client.get("/api/designs?kind=robotics").json()["designs"]] == [a["id"], b["id"]]
+    both = client.put(f"/api/designs/{b['id']}", json={"name": "Fast car", "data": {"devices": []}}).json()
+    assert (both["name"], both["parts"], both["kind"]) == ("Fast car", 0, "robotics")
+    assert client.put("/api/designs/9999", json={"name": "x"}).status_code == 404
+    assert client.put(f"/api/designs/{a['id']}", json={"name": "x" * 81}).status_code == 422
+
+
+def test_too_large_a_design_is_refused_with_a_clear_reason(client, monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "MAX_JSON", 100)
+    r = client.post("/api/designs", json={"name": "Big", "kind": "robotics", "data": {"devices": ["x" * 200]}})
+    assert r.status_code == 413 and "too large" in r.json()["detail"]
+    assert client.get("/api/designs?kind=robotics").json()["designs"] == []

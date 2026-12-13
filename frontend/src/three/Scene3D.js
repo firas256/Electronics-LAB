@@ -7,17 +7,49 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { PARTS, pinsOf } from '../sim/parts.js';
-import { isHole } from '../sim/sim.js';
+import { isHole, stripHoles } from '../sim/sim.js';
 import { bright } from '../sim/look.js';
 import { createPartView, geomKey } from './models.js';
 import { Board, buildBench, VoltOverlay, boardExtent, BOARD_H } from './board.js';
-import { PROBES } from '../game/Game.js';
+import { PROBES, PIN_PEEK_LINGER } from '../game/Game.js';
+
+const HOVER = 0xff6a55, PIN_HL = 0x29c7e6; // hovered hole · hole of the pin pointed at in the pinout drawing
 
 const MATY = -BOARD_H;
 const UP = new THREE.Vector3(0, 1, 0);
+// Height of a DIP chip's top face above the board (models.js dip(): body from 0.32, 1.25 tall). People aim a chip by
+// the body they see, which stands this high: taking the board plane under the pointer instead put the chip up to a
+// hole away from the pointer (more towards the sides of the view), so it showed red over holes that looked free.
+export const CHIP_TOP = 1.57;
+const PLANES = { board: new THREE.Plane(UP, 0), mat: new THREE.Plane(UP, -MATY), chip: new THREE.Plane(UP, -CHIP_TOP) };
+
+// Where a pointer ray meets the board (wx, wy: holes), the mat (mx, my: parts lying on it) and the plane of a chip's top
+// face (bx, by). Board units, y = row.
+export function rayPoints(ray) {
+  const out = { wx: 0, wy: 0, mx: 0, my: 0, bx: undefined, by: undefined }, p = new THREE.Vector3();
+  if (ray.intersectPlane(PLANES.board, p)) { out.wx = p.x; out.wy = p.z; }
+  if (ray.intersectPlane(PLANES.mat, p)) { out.mx = p.x; out.my = p.z; }
+  if (ray.intersectPlane(PLANES.chip, p)) { out.bx = p.x; out.by = p.z; }
+  return out;
+}
+
+// what the camera frames: the board and any part lying on the mat beside it
+export function sceneBounds(sim) {
+  const e = boardExtent(sim.cols), b = { x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1 };
+  for (const c of sim.comps) if (c.body) { const box = PARTS[c.type].box; b.x0 = Math.min(b.x0, c.body.x - box.w / 2); b.x1 = Math.max(b.x1, c.body.x + box.w / 2); b.z0 = Math.min(b.z0, c.body.y - box.h / 2); b.z1 = Math.max(b.z1, c.body.y + box.h / 2); }
+  return b;
+}
+// camera preset ('top', or the default 3D view) that fits bounds b → { target, r, phi }
+export function framing(b, kind, fovDeg, aspect) {
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, W = b.x1 - b.x0 + 3, D = b.z1 - b.z0 + 3;
+  const vf = (fovDeg * Math.PI) / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
+  if (kind === 'top') return { target: new THREE.Vector3(cx, 0, cz), r: Math.max(D / 2 / Math.tan(vf / 2), W / 2 / Math.tan(hf / 2)) * 1.04, phi: 0.001 };
+  const phi = 0.7;
+  return { target: new THREE.Vector3(cx, -0.5, cz + 0.8), r: Math.max((D * Math.cos(phi) + 6 * Math.sin(phi)) / 2 / Math.tan(vf / 2), W / 2 / Math.tan(hf / 2)) * 1.08, phi };
+}
 
 // ---------- orbit camera with damping ----------
-class CamCtl {
+export class CamCtl {
   constructor(cam) {
     this.cam = cam;
     this.goal = { target: new THREE.Vector3(15, 0, 8.5), r: 60, theta: 0, phi: 0.72 };
@@ -45,10 +77,15 @@ class CamCtl {
   update(dt) {
     const k = 1 - Math.exp(-dt * 14), c = this.cur, g = this.goal;
     c.target.lerp(g.target, k); c.r += (g.r - c.r) * k; c.phi += (g.phi - c.phi) * k; c.theta += (g.theta - c.theta) * k;
-    const s = Math.sin(c.phi);
-    this.cam.position.set(c.target.x + c.r * s * Math.sin(c.theta), c.target.y + c.r * Math.cos(c.phi), c.target.z + c.r * s * Math.cos(c.theta));
-    this.cam.up.set(c.phi < 0.05 ? -Math.sin(c.theta) : 0, c.phi < 0.05 ? 0 : 1, c.phi < 0.05 ? -Math.cos(c.theta) : 0);
-    this.cam.lookAt(c.target);
+    CamCtl.place(this.cam, c);
+  }
+  // put a camera where the orbit state s = { target, r, phi, theta } says
+  static place(cam, s) {
+    const sn = Math.sin(s.phi);
+    cam.position.set(s.target.x + s.r * sn * Math.sin(s.theta), s.target.y + s.r * Math.cos(s.phi), s.target.z + s.r * sn * Math.cos(s.theta));
+    cam.up.set(s.phi < 0.05 ? -Math.sin(s.theta) : 0, s.phi < 0.05 ? 0 : 1, s.phi < 0.05 ? -Math.cos(s.theta) : 0);
+    cam.lookAt(s.target);
+    cam.updateMatrixWorld();
   }
 }
 
@@ -65,7 +102,7 @@ export class Scene3D {
     this.el = el; this.game = game;
     const R = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
     R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-    R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+    R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; // soft-filtered in this three.js (PCFSoft was folded into it)
     // shadows are re-rendered only when something moved (see loop), not every frame
     R.shadowMap.autoUpdate = false; this.shadowDirty = true; this.shadowT = 0;
     R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.9;
@@ -103,16 +140,22 @@ export class Scene3D {
     // markers
     const ringG = new THREE.RingGeometry(0.3, 0.42, 28).rotateX(-Math.PI / 2);
     const mk = (col, op = 0.95) => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, toneMapped: false });
-    this.hoverRing = new THREE.Mesh(ringG, mk(0xff6a55)); this.hoverRing.renderOrder = 5;
+    this.hoverRing = new THREE.Mesh(ringG, mk(HOVER)); this.hoverRing.renderOrder = 5;
     this.pendRing = new THREE.Mesh(ringG, mk(0xffd640)); this.pendRing.renderOrder = 5;
     S.add(this.hoverRing, this.pendRing);
+    // the hole of the pin pointed at in the inspector's pinout: a ring and a bobbing arrow, drawn over everything so
+    // they show through a chip body
+    const pinMat = mk(PIN_HL, 1); pinMat.depthTest = false;
+    this.pinRing = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.56, 32).rotateX(-Math.PI / 2), pinMat);
+    this.pinArrow = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 20).rotateX(Math.PI).translate(0, 0.55, 0), pinMat);
+    for (const o of [this.pinRing, this.pinArrow]) { o.renderOrder = 8; o.visible = false; S.add(o); }
     const sq = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2);
-    this.strip = new THREE.InstancedMesh(sq, mk(0xff6a55, 0.26), 64); this.strip.renderOrder = 3; this.strip.count = 0;
+    this.strip = new THREE.InstancedMesh(sq, mk(HOVER, 0.26), 64); this.strip.renderOrder = 3; this.strip.count = 0;
     const dot = new THREE.CircleGeometry(0.24, 20).rotateX(-Math.PI / 2);
     this.goodM = new THREE.InstancedMesh(dot, mk(0x34d17a), 32); this.badM = new THREE.InstancedMesh(dot, mk(0xff4a3a), 32);
     this.goodM.count = this.badM.count = 0; this.goodM.renderOrder = this.badM.renderOrder = 6;
     S.add(this.strip, this.goodM, this.badM);
-    [this.hoverRing, this.pendRing, this.strip, this.goodM, this.badM].forEach(o => { o.userData.noPick = true; o.frustumCulled = false; });
+    [this.hoverRing, this.pendRing, this.pinRing, this.pinArrow, this.strip, this.goodM, this.badM].forEach(o => { o.userData.noPick = true; o.frustumCulled = false; });
 
     // current-flow dots
     this.flowMax = 5000;
@@ -145,7 +188,6 @@ export class Scene3D {
     C.addPass(new OutputPass());
 
     this.ray = new THREE.Raycaster();
-    this.plane0 = new THREE.Plane(UP, 0); this.planeM = new THREE.Plane(UP, -MATY);
     this.ptrs = new Map(); this.pinch = null; this.last = performance.now(); this.camN = -1; this.boardKey = '';
     this.voltT = 0;
     this.bind();
@@ -172,25 +214,12 @@ export class Scene3D {
   }
 
   // ---------- camera presets ----------
-  bounds() {
-    const sim = this.game.sim, e = boardExtent(sim.cols);
-    const b = { x0: e.x0, x1: e.x1, z0: e.z0, z1: e.z1 };
-    for (const c of sim.comps) if (c.body) { const box = PARTS[c.type].box; b.x0 = Math.min(b.x0, c.body.x - box.w / 2); b.x1 = Math.max(b.x1, c.body.x + box.w / 2); b.z0 = Math.min(b.z0, c.body.y - box.h / 2); b.z1 = Math.max(b.z1, c.body.y + box.h / 2); }
-    return b;
-  }
+  bounds() { return sceneBounds(this.game.sim); }
   applyCam(snap = false) {
     this.camAuto = true; // until the user moves the camera, resizing the window refits the board
-    const { kind } = this.game.cam, b = this.bounds();
-    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, W = b.x1 - b.x0 + 3, D = b.z1 - b.z0 + 3;
-    const vf = (this.cam.fov * Math.PI) / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * this.cam.aspect);
-    if (kind === 'top') {
-      const r = Math.max(D / 2 / Math.tan(vf / 2), W / 2 / Math.tan(hf / 2)) * 1.04;
-      this.ctl.set(new THREE.Vector3(cx, 0, cz), r, 0.001, 0, snap);
-    } else {
-      const phi = 0.7;
-      const r = Math.max((D * Math.cos(phi) + 6 * Math.sin(phi)) / 2 / Math.tan(vf / 2), W / 2 / Math.tan(hf / 2)) * 1.08;
-      this.ctl.set(new THREE.Vector3(cx, -0.5, cz + 0.8), r, phi, 0, snap);
-    }
+    this.peek = null;
+    const b = this.bounds(), f = framing(b, this.game.cam.kind, this.cam.fov, this.cam.aspect);
+    this.ctl.set(f.target, f.r, f.phi, 0, snap);
     this.fitShadow(b);
   }
   fitShadow(b) {
@@ -206,15 +235,53 @@ export class Scene3D {
     this.ctl.goal.target.copy(ctr); this.ctl.goal.r = Math.max(14, box.getSize(new THREE.Vector3()).length() * 3);
   }
 
+  // The hole of a pin pointed at in the inspector's pinout must be seen. On a narrow screen the inspector drawer covers
+  // the board (its pinout card stays, the rest of it turns see-through: ElectronicsApp), so when the hole is under the
+  // card, or off the view, the board slides until the hole sits in the middle of the clear part of the view (and, beside
+  // the card, comes close enough to see the part around it). When the pin is let go the camera goes back, unless it was
+  // moved meanwhile.
+  keepPinInView(pin, now = 0) {
+    const G = this.game, goal = this.ctl.goal;
+    if (!pin) {
+      // a moment's grace when the pointer just slips between pins of the drawing; none after a tap beside the card
+      if (this.peek && (G.peekEnded || (this.peek.lost ??= now) < now - PIN_PEEK_LINGER)) { goal.target.copy(this.peek.target); goal.r = this.peek.r; this.peek = null; }
+      return;
+    }
+    if (this.peek) this.peek.lost = null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const cam = this.peekCam || (this.peekCam = new THREE.PerspectiveCamera());
+    cam.copy(this.cam); CamCtl.place(cam, this.ctl.goal);   // where the camera is heading, so a glide isn't chased
+    const p = new THREE.Vector3(pin.x, 0, pin.y).project(cam);
+    const sx = r.left + ((p.x + 1) / 2) * r.width, sy = r.top + ((1 - p.y) / 2) * r.height, m = 30;
+    const card = G.pinPeek && G.pinCard ? G.pinCard.getBoundingClientRect() : null;
+    const covered = card && sx > card.left - m && sx < card.right + m && sy > card.top - m && sy < card.bottom + m;
+    const off = sx < r.left + m || sx > r.right - m || sy < r.top + m || sy > r.bottom - m;
+    if (!covered && !off) return;
+    // the clear part: above or below the card, whichever is taller
+    let tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+    if (card) {
+      const above = Math.max(0, card.top - m - r.top), below = Math.max(0, r.bottom - card.bottom - m);
+      ty = above >= below ? r.top + above / 2 : r.bottom - below / 2;
+    }
+    const ray = this.peekRay || (this.peekRay = new THREE.Raycaster()), q = new THREE.Vector3();
+    ray.setFromCamera(new THREE.Vector2(((tx - r.left) / r.width) * 2 - 1, -((ty - r.top) / r.height) * 2 + 1), cam);
+    if (!ray.ray.intersectPlane(PLANES.board, q)) return;
+    if (Math.hypot(pin.x - q.x, pin.y - q.z) < 0.05) return;
+    if (!this.peek) {
+      this.peek = { target: goal.target.clone(), r: goal.r };
+      // about 26 columns across the view, so the lit hole and the part it belongs to are big enough to see
+      if (card) { goal.r = Math.min(goal.r, 13 / (Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect)); return; }
+    }
+    goal.target.x += pin.x - q.x; goal.target.z += pin.y - q.z;
+  }
+
   // ---------- picking ----------
   pick(e) {
     const r = this.renderer.domElement.getBoundingClientRect();
     const px = e.clientX - r.left, py = e.clientY - r.top;
     this.ray.setFromCamera(new THREE.Vector2((px / r.width) * 2 - 1, -(py / r.height) * 2 + 1), this.cam);
-    const out = { px, py, wx: 0, wy: 0, mx: 0, my: 0, hole: null, comp: null, probe: null, knobZone: false };
-    const p = new THREE.Vector3();
-    if (this.ray.ray.intersectPlane(this.plane0, p)) { out.wx = p.x; out.wy = p.z; }
-    if (this.ray.ray.intersectPlane(this.planeM, p)) { out.mx = p.x; out.my = p.z; }
+    const out = { px, py, ...rayPoints(this.ray.ray), hole: null, comp: null, probe: null, knobZone: false };
     const sim = this.game.sim, hx = Math.round(out.wx), hy = Math.round(out.wy);
     if (isHole(sim.cols, hx, hy) && Math.hypot(hx - out.wx, hy - out.wy) < 0.6) out.hole = { x: hx, y: hy };
     const hits = this.ray.intersectObjects(this.pickables, false);
@@ -251,7 +318,7 @@ export class Scene3D {
       if (this.pinch && this.ptrs.size === 2) {
         const [a, b] = [...this.ptrs.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
-        this.ctl.zoom(this.pinch.d / Math.max(1, d)); this.camAuto = false;
+        this.ctl.zoom(this.pinch.d / Math.max(1, d)); this.camAuto = false; this.peek = null;
         this.ctl.pan(x - this.pinch.x, y - this.pinch.y, this.h);
         this.pinch = { d, x, y };
         return;
@@ -262,7 +329,7 @@ export class Scene3D {
       if (d && d.kind === 'camera' && this.lastPtr) {
         const dx = e.clientX - this.lastPtr.x, dy = e.clientY - this.lastPtr.y;
         if (d.mode === 'pan' || e.shiftKey) this.ctl.pan(dx, dy, this.h); else this.ctl.orbit(dx, dy);
-        this.camAuto = false;
+        this.camAuto = false; this.peek = null;
       }
       if (this.lastPtr) { this.lastPtr.x = e.clientX; this.lastPtr.y = e.clientY; }
       this.cursor();
@@ -286,12 +353,12 @@ export class Scene3D {
       const pk = this.pick(e);
       if (!e.ctrlKey && G.wheelKnob(pk, e.deltaY, e.shiftKey)) return;
       const toward = new THREE.Vector3(pk.wx, 0, pk.wy);
-      this.ctl.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012)), toward); this.camAuto = false;
+      this.ctl.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012)), toward); this.camAuto = false; this.peek = null;
     }, { passive: false });
   }
   cursor() {
     const G = this.game, d = G.drag;
-    this.renderer.domElement.style.cursor = d && (d.kind === 'camera' || d.kind === 'move') ? 'grabbing' : G.tool || G.probe ? 'crosshair'
+    this.renderer.domElement.style.cursor = d && (d.kind === 'camera' || d.kind === 'move') ? 'grabbing' : G.selectHint ? 'pointer' : G.tool || G.probe ? 'crosshair'
       : G.hoverComp ? (PARTS[G.hoverComp.type].interact ? 'pointer' : 'grab') : 'default';
   }
 
@@ -436,12 +503,21 @@ export class Scene3D {
   }
 
   // ---------- per-frame ----------
-  markers() {
+  markers(now) {
     const G = this.game, m = new THREE.Matrix4();
-    const hole = G.drag && G.drag.kind !== 'click' ? null : G.tool && PARTS[G.tool.type].kind === 'fixed' ? null : G.hoverComp && !G.tool && !G.probe ? null : G.hoverHole;
+    const hole = G.drag && G.drag.kind !== 'click' ? null : G.selectHint || G.tool && PARTS[G.tool.type].kind === 'fixed' ? null : G.hoverComp && !G.tool && !G.probe ? null : G.hoverHole;
     this.hoverRing.visible = !!hole;
     if (hole) this.hoverRing.position.set(hole.x, 0.03, hole.y);
-    const strip = hole ? G.stripOfHover() : null;
+    const pin = hole || G.drag ? null : G.pinHole();
+    this.pinShown = pin;
+    this.pinRing.visible = this.pinArrow.visible = !!pin;
+    if (pin) {
+      const k = 1 + 0.2 * Math.sin(now / 160);
+      this.pinRing.position.set(pin.x, 0.05, pin.y); this.pinRing.scale.set(k, 1, k);
+      this.pinArrow.position.set(pin.x, 2.6 + 0.35 * Math.sin(now / 160), pin.y);
+    }
+    const strip = hole ? G.stripOfHover() : pin ? stripHoles(G.sim.cols, pin.x, pin.y) : null;
+    this.strip.material.color.setHex(hole ? HOVER : PIN_HL); this.strip.material.opacity = hole ? 0.26 : 0.5;
     this.strip.count = 0;
     if (strip) for (const [x, y] of strip.slice(0, 64)) { m.makeTranslation(x, 0.025, y); this.strip.setMatrixAt(this.strip.count++, m); }
     this.strip.instanceMatrix.needsUpdate = true;
@@ -518,14 +594,16 @@ export class Scene3D {
     }
     this.ghostView();
     if (this.ghost && G.ghost?.c) this.ghost.update(G.ghost.c, { ...f, sim: null });
-    this.markers();
+    this.markers(now);
+    this.keepPinInView(this.pinShown, now);
     this.flowDots(dt);
     this.glowLights();
     this.updateProbes();
     this.updateParticles(dt);
     this.volt.mesh.visible = G.showVolt;
     if (G.showVolt && now - this.voltT > 150) { this.voltT = now; this.volt.update(G.sim); G.voltMax = this.volt.vmax; }
-    const sel = G.sel && this.views.get(G.sel.id), hov = !sel && G.hoverComp && this.views.get(G.hoverComp.id);
+    // the selected part, else the part under the pointer (with a part in hand: the one a click would select)
+    const sel = G.sel && this.views.get(G.sel.id), over = G.selectHint || G.hoverComp, hov = !sel && over && this.views.get(over.id);
     this.outline.selectedObjects = sel ? [sel.view.root] : hov ? [hov.view.root] : [];
     this.outline.visibleEdgeColor.set(sel ? 0xff6a55 : 0xd8dde3);
     this.outline.edgeStrength = sel ? 4 : 2.2;

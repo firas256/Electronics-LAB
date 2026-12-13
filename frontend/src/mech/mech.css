@@ -1,0 +1,274 @@
+/* Mechanics Lab. Colours come from shared/shell.css; the lab's own accent is blue. Every class starts with mech-. */
+.mech-app {
+  --acc: #3fb6ff; --acc2: #74ccff; --accbg: rgba(63, 182, 255, 0.13); --ok: #3ddc84; --gold: #ffc940;
+  position: fixed; inset: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr); background: var(--bg); color: var(--ink); overflow: hidden;
+}
+.mech-app :focus-visible { outline-color: var(--acc2); }
+/* the button reset has no more weight than one class (:where), so .mech-btn and friends keep their own padding */
+.mech-app :where(button) { border: 0; background: none; padding: 0; }
+.mech-app h3 { font: 600 12px var(--f-b); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); margin: 18px 0 8px; }
+.mech-mute { color: var(--mute); }
+.mech-note { color: var(--mute); font-size: 12.5px; margin: 6px 0; }
+.mech-bad { color: var(--bad); display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.mech-warn { color: var(--warn); display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+
+/* ---------- header ---------- */
+.mech-head { display: flex; align-items: center; gap: 10px; padding: 0 10px 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.mech-mission-btn { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line2) !important; background: var(--panel2) !important; color: var(--ink); min-width: 0; max-width: 330px; }
+.mech-mission-btn:hover { border-color: var(--acc) !important; }
+.mech-mission-btn > svg:first-child { color: var(--acc); flex: none; }
+.mech-mbn { font: 700 13px var(--f-m); color: var(--acc); }
+.mech-mtitle { font: 600 14px var(--f-h); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mech-run, .mech-tools, .mech-drawer-btns { display: flex; align-items: center; gap: 2px; }
+.mech-run { margin-left: auto; padding: 3px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.mech-ib { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; color: var(--ink2); flex: none; }
+.mech-ib:hover:not(:disabled) { background: var(--panel3); color: var(--ink); }
+.mech-ib.on { color: var(--acc); background: var(--accbg); }
+.mech-ib.sm { width: 26px; height: 26px; border-radius: 7px; }
+.mech-play { width: 40px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--acc) !important; color: #06121c; }
+.mech-play:hover { background: var(--acc2) !important; }
+.mech-speed { height: 34px; min-width: 42px; padding: 0 6px; border-radius: 9px; font: 600 13px var(--f-m); color: var(--ink2); }
+.mech-speed:hover { background: var(--panel3) !important; color: var(--ink); }
+.mech-time { font: 13px var(--f-m); color: var(--mute); min-width: 52px; text-align: right; padding-right: 6px; }
+.mech-drawer-btns { display: none; }
+
+/* ---------- layout ---------- */
+.mech-main { position: relative; display: grid; grid-template-columns: 268px minmax(0, 1fr) 368px; min-height: 0; }
+.mech-cat, .mech-side { background: var(--panel); min-height: 0; display: flex; flex-direction: column; z-index: 20; }
+.mech-cat { border-right: 1px solid var(--line); }
+.mech-side { border-left: 1px solid var(--line); }
+.mech-scrim { display: none; }
+
+/* ---------- catalog ---------- */
+.mech-catalog { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.mech-search { display: flex; align-items: center; gap: 8px; margin: 10px 10px 6px; padding: 0 10px; height: 38px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line2); color: var(--mute); }
+.mech-search:focus-within { border-color: var(--acc); }
+.mech-search input { flex: 1; border: 0; outline: 0; background: none; color: var(--ink); height: 100%; }
+.mech-x { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--mute); }
+.mech-x:hover { background: var(--panel3); color: var(--ink); }
+.mech-cat-scroll { flex: 1; overflow-y: auto; padding: 0 10px 16px; }
+.mech-cat-scroll h3 { margin: 14px 2px 8px; }
+.mech-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.mech-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 4px 6px; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--panel2) !important; color: var(--ink2); font-size: 11.5px; line-height: 1.2; text-align: center; min-height: 86px; }
+.mech-tile:hover { border-color: var(--line2) !important; color: var(--ink); background: var(--panel3) !important; }
+.mech-tile.on { border-color: var(--acc) !important; background: var(--accbg) !important; color: var(--ink); }
+.mech-tile img, .mech-thumb-wait { width: 60px; height: 48px; object-fit: contain; }
+.mech-thumb-wait { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--panel3), var(--line), var(--panel3)); opacity: 0.35; }
+.mech-toolopts { margin: 4px 10px 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--acc); background: var(--accbg); max-height: 46%; overflow-y: auto; flex: none; }
+.mech-toolopts p { margin: 4px 0 8px; font-size: 12.5px; color: var(--ink2); }
+.mech-toolhead { display: flex; align-items: center; justify-content: space-between; font: 600 14px var(--f-h); }
+.mech-tip { color: var(--acc2) !important; }
+.mech-opt { margin: 8px 0; }
+.mech-opt-l { display: block; font-size: 11.5px; color: var(--mute); margin-bottom: 4px; }
+.mech-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mech-chip { min-height: 28px; padding: 3px 9px; border-radius: 8px; border: 1px solid var(--line2) !important; background: var(--panel2) !important; color: var(--ink2); font-size: 12.5px; }
+.mech-chip:hover { color: var(--ink); border-color: var(--mute) !important; }
+.mech-chip.on { border-color: var(--acc) !important; color: var(--ink); background: var(--accbg) !important; box-shadow: inset 0 0 0 1px var(--acc); }
+.mech-chip.danger { color: #ff8a7a; border-color: rgba(255, 74, 58, 0.5) !important; }
+
+/* ---------- stage ---------- */
+.mech-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #1b1f24; }
+.mech-gl { position: absolute; inset: 0; }
+.mech-gl canvas { display: block; }
+.mech-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.mech-label { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 6px; font: 11px var(--f-m); white-space: nowrap; color: var(--ink2); background: rgba(18, 21, 26, 0.72); border: 1px solid rgba(255, 255, 255, 0.08); will-change: transform; }
+.mech-label-on { color: #bfe6ff; }
+.mech-label-sel { border-color: var(--acc); color: #fff; }
+.mech-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; max-width: calc(100% - 140px); padding: 6px 8px 6px 12px; border-radius: 12px; background: rgba(26, 29, 34, 0.92); border: 1px solid var(--line2); font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); z-index: 5; }
+.mech-banner-bad { color: #ff8a7a; }
+.mech-banner-ok { color: var(--ok); }
+.mech-layers { position: absolute; left: 10px; bottom: 12px; display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 12px; background: rgba(26, 29, 34, 0.9); border: 1px solid var(--line); z-index: 5; }
+.mech-layers-l { display: flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--mute); justify-content: center; }
+.mech-layers button { width: 32px; height: 28px; border-radius: 7px; font: 600 13px var(--f-m); color: var(--ink2); }
+.mech-layers button:hover { background: var(--panel3) !important; }
+.mech-layers button.on { background: var(--acc) !important; color: #06121c; }
+.mech-layers button.has:not(.on) { box-shadow: inset 0 0 0 1px var(--acc); }
+.mech-layers .mech-half { margin-top: 4px; border-top: 1px solid var(--line) !important; border-radius: 0 0 7px 7px; }
+.mech-cams { position: absolute; right: 10px; bottom: 12px; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: rgba(26, 29, 34, 0.9); border: 1px solid var(--line); z-index: 5; }
+.mech-probchip { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 10px; font-weight: 600; font-size: 13px; z-index: 6; background: rgba(26, 29, 34, 0.92) !important; border: 1px solid var(--line2) !important; }
+.mech-probchip.bad { color: #ff8a7a; border-color: rgba(255, 74, 58, 0.6) !important; }
+.mech-probchip.warn { color: var(--warn); }
+.mech-toasts { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 7; pointer-events: none; width: min(560px, calc(100% - 140px)); }
+.mech-toast { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 10px; background: rgba(32, 36, 42, 0.96); border: 1px solid var(--line2); font-size: 13px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); animation: mech-in 0.18s ease-out; }
+.mech-toast.warn { border-color: rgba(255, 178, 62, 0.6); }
+.mech-toast.warn svg { color: var(--warn); flex: none; margin-top: 2px; }
+.mech-toast.info svg { color: var(--acc); flex: none; margin-top: 2px; }
+@keyframes mech-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---------- side panel ---------- */
+.mech-side-in { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.mech-side-foot { display: none; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); flex: none; }
+.mech-side-foot button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 9px; background: var(--panel2); color: var(--ink2); font-weight: 600; font-size: 13px; }
+.mech-side-foot button.on { color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
+.mech-tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); flex: none; }
+.mech-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 9px 9px 0 0; color: var(--mute); font-weight: 600; font-size: 13px; border-bottom: 2px solid transparent !important; white-space: nowrap; }
+.mech-tabs button:hover { color: var(--ink); }
+.mech-tabs button.on { color: var(--ink); border-bottom-color: var(--acc) !important; }
+.mech-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; display: grid; place-items: center; color: #10141a; }
+.mech-count.bad { background: var(--bad); }
+.mech-count.warn { background: var(--warn); }
+.mech-tabbody { flex: 1; overflow-y: auto; padding: 4px 14px 20px; }
+.mech-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 40px 18px; color: var(--ink2); }
+.mech-empty svg { color: var(--acc); }
+
+/* mission */
+.mech-mission h2 { font: 700 22px var(--f-h); margin: 2px 0 6px; }
+.mech-mission-head { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.mech-mnum { font: 600 12px var(--f-b); color: var(--acc); text-transform: uppercase; letter-spacing: 0.06em; }
+.mech-brief { color: var(--ink2); margin: 0 0 10px; }
+.mech-goal { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.mech-goal svg { color: var(--acc); flex: none; margin-top: 2px; }
+.mech-goal b { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); }
+.mech-needs { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.mech-needs button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line) !important; background: var(--panel2) !important; text-align: left; color: var(--ink); }
+.mech-needs button:hover { border-color: var(--line2) !important; }
+.mech-needs button.on { border-color: var(--acc) !important; background: var(--accbg) !important; }
+.mech-needs li.ok button { border-color: rgba(61, 220, 132, 0.45) !important; }
+.mech-needs li.ok button > svg { color: var(--ok); }
+.mech-need-n { font: 600 13px var(--f-m); color: var(--mute); min-width: 30px; }
+.mech-needs li.ok .mech-need-n { color: var(--ok); }
+.mech-need-t { flex: 1; display: flex; flex-direction: column; }
+.mech-need-t small { color: var(--mute); font-size: 12px; }
+.mech-need-go { font-size: 12px; font-weight: 600; color: var(--acc); }
+.mech-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: 10px; font-weight: 600; font-size: 13px; color: var(--ink) !important; background: var(--panel3) !important; border: 1px solid var(--line2) !important; }
+.mech-btn:hover:not(:disabled) { border-color: var(--mute) !important; }
+.mech-btn.primary { background: var(--acc) !important; color: #06121c !important; border-color: var(--acc) !important; }
+.mech-btn.primary:hover { background: var(--acc2) !important; }
+.mech-btn.big { min-height: 44px; width: 100%; font-size: 15px; margin: 4px 0; }
+.mech-btn.ghost { background: transparent !important; }
+.mech-btn.danger { color: #ff8a7a !important; border-color: rgba(255, 74, 58, 0.5) !important; }
+.mech-btn kbd { margin-left: 2px; }
+.mech-result { margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid; }
+.mech-result.pass { border-color: rgba(61, 220, 132, 0.5); background: rgba(61, 220, 132, 0.08); }
+.mech-result.fail { border-color: rgba(255, 178, 62, 0.5); background: rgba(255, 178, 62, 0.07); }
+.mech-result b { font: 700 15px var(--f-h); }
+.mech-result p { margin: 4px 0; color: var(--ink2); }
+.mech-starlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; color: var(--ink2); font-size: 13px; }
+.mech-starlist li { display: flex; align-items: center; gap: 6px; }
+.mech-starlist > li > svg { color: var(--gold); }
+.mech-stars { display: inline-flex; gap: 1px; }
+.mech-stars svg { fill: none; stroke: var(--line2); stroke-width: 1.8; }
+.mech-stars svg.on { fill: var(--gold); stroke: var(--gold); }
+.mech-hints { margin: 0 0 8px; padding-left: 20px; color: var(--ink2); }
+.mech-hints li { margin: 4px 0; }
+.mech-learn { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); }
+.mech-learn summary { cursor: pointer; font-weight: 600; }
+.mech-learn p { color: var(--ink2); margin: 8px 0 0; }
+.mech-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.mech-inline { display: flex; align-items: center; gap: 6px; }
+.mech-save input, .mech-field input, .mech-field select { flex: 1; height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line2); background: var(--panel2); color: var(--ink); }
+.mech-designs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mech-designs li { display: flex; align-items: center; gap: 4px; }
+.mech-dname { flex: 1; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; background: var(--panel2) !important; text-align: left; color: var(--ink); }
+.mech-dname small { margin-left: auto; color: var(--mute); }
+.mech-dname:hover { background: var(--panel3) !important; }
+
+/* inspector */
+.mech-insp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.mech-insp-head h2 { font: 700 19px var(--f-h); flex: 1 1 auto; }
+.mech-id { font: 700 13px var(--f-m); padding: 2px 7px; border-radius: 7px; background: var(--accbg); color: var(--acc); }
+.mech-badge { font-size: 11px; padding: 2px 7px; border-radius: 7px; background: var(--panel3); color: var(--mute); }
+.mech-desc { color: var(--ink2); font-size: 13px; margin: 6px 0 0; }
+.mech-live { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 0; }
+.mech-live div { padding: 7px 10px; border-radius: 10px; background: var(--panel2); }
+.mech-live dt { font-size: 11px; color: var(--mute); }
+.mech-live dd { margin: 0; font: 600 15px var(--f-m); }
+.mech-drive { display: grid; gap: 8px; }
+.mech-seg { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); gap: 2px; }
+.mech-seg button { flex: 1; min-height: 30px; padding: 0 10px; border-radius: 8px; color: var(--ink2); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.mech-seg button.on { background: var(--acc) !important; color: #06121c; }
+.mech-field { display: grid; gap: 4px; font-size: 12px; color: var(--mute); }
+.mech-chain ol { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line2); display: grid; gap: 6px; }
+.mech-chain li { position: relative; font: 13px var(--f-m); color: var(--ink2); }
+.mech-chain li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); border: 2px solid var(--line2); }
+.mech-chain li.mech-chain-in::before, .mech-chain li.mech-chain-out::before { border-color: var(--acc); background: var(--acc); }
+.mech-chain li.mech-chain-out { color: var(--ink); font-weight: 600; }
+.mech-meshes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mech-meshes li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); }
+.mech-meshes button { font: 600 12.5px var(--f-m); padding: 2px 7px; border-radius: 7px; background: var(--panel3) !important; color: var(--acc); }
+.mech-place { display: flex; align-items: center; justify-content: space-between; color: var(--ink2); }
+.mech-place b { font: 600 14px var(--f-m); min-width: 14px; text-align: center; }
+.mech-prob { display: flex; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--panel2) !important; border: 1px solid var(--line) !important; text-align: left; color: var(--ink); width: 100%; margin-bottom: 6px; }
+.mech-prob svg { flex: none; margin-top: 2px; }
+.mech-prob.error svg { color: var(--bad); }
+.mech-prob.warn svg { color: var(--warn); }
+.mech-prob.error { border-color: rgba(255, 74, 58, 0.4) !important; }
+.mech-prob.on { box-shadow: inset 0 0 0 1px var(--bad); }
+.mech-prob span, .mech-prob div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.mech-prob span > span, .mech-prob div > span { color: var(--ink2); }
+.mech-prob small { color: var(--mute); font: 11px var(--f-m); }
+.mech-probs { list-style: none; margin: 12px 0 0; padding: 0; }
+.mech-plot { border-radius: 12px; background: var(--panel2); padding: 8px; }
+.mech-plot-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.mech-plot-now { font: 600 13px var(--f-m); color: var(--acc); }
+.mech-plot canvas { width: 100%; height: 120px; display: block; }
+
+/* ---------- dialogs ---------- */
+.mech-overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(8, 10, 13, 0.6); backdrop-filter: blur(3px); animation: mech-fade 0.15s; }
+@keyframes mech-fade { from { opacity: 0; } }
+.mech-dialog { position: relative; width: min(760px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 24px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+.mech-dialog h2 { font: 700 26px var(--f-h); margin: 0 30px 8px 0; }
+.mech-dialog-x { position: absolute; top: 14px; right: 14px; }
+.mech-lead { color: var(--ink2); font-size: 15px; margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mech-steps { margin: 0 0 10px; padding-left: 22px; display: grid; gap: 8px; color: var(--ink2); }
+.mech-g { color: var(--ok); font-weight: 600; }
+.mech-r { color: #ff8a7a; font-weight: 600; }
+.mech-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; margin: 0; }
+.mech-keys div { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); }
+.mech-keys dt { min-width: 92px; }
+.mech-keys dd { margin: 0; }
+.mech-missions { width: min(980px, 100%); }
+.mech-mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.mech-mcard { position: relative; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 12px; border-radius: 14px; text-align: left; color: var(--ink); background: var(--panel2) !important; border: 1px solid var(--line) !important; }
+.mech-mcard:hover { border-color: var(--acc) !important; }
+.mech-mcard.cur { box-shadow: inset 0 0 0 1px var(--acc); }
+.mech-mcard b { font: 600 15px var(--f-h); }
+.mech-mcard small { color: var(--mute); font-size: 12px; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mech-mcard-n { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--accbg); color: var(--acc); font: 700 13px var(--f-m); }
+.mech-mcard.sandbox { border-style: dashed !important; }
+.mech-win { width: min(560px, 100%); text-align: center; }
+.mech-win .mech-lead { justify-content: center; }
+.mech-win .mech-starlist { justify-items: center; margin: 8px 0; }
+.mech-win-stars { margin: 4px 0 8px; }
+.mech-win .mech-actions { justify-content: center; }
+.mech-learn-text { color: var(--ink2); font-size: 13.5px; text-align: left; padding: 10px 12px; border-radius: 12px; background: var(--panel2); }
+
+/* ---------- narrow screens: the panels become drawers ---------- */
+@media (max-width: 1280px) { .mech-main { grid-template-columns: 236px minmax(0, 1fr) 330px; } }
+@media (max-width: 999px) {
+  .mech-main { grid-template-columns: minmax(0, 1fr); }
+  .mech-drawer-btns { display: flex; }
+  .mech-cat, .mech-side { position: absolute; top: 0; bottom: 0; width: min(360px, 92vw); z-index: 40; box-shadow: 0 0 40px rgba(0, 0, 0, 0.5); transition: transform 0.2s ease-out, visibility 0.2s; visibility: hidden; }
+  .mech-cat { left: 0; transform: translateX(-100%); }
+  .mech-side { right: 0; transform: translateX(100%); }
+  .mech-cat.open, .mech-side.open { transform: none; visibility: visible; }
+  .mech-scrim { display: block; position: absolute; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.35); }
+  .mech-run { margin-left: auto; }
+}
+@media (max-width: 700px) {
+  .mech-head { gap: 4px; padding: 0 6px 0 4px; }
+  .mech-wide, .mech-time { display: none; }
+  .mech-side-foot { display: flex; }
+  .mech-mission-btn { padding: 0 8px; gap: 6px; }
+  .mech-mission-btn .mech-mtitle, .mech-mission-btn > svg:last-child { display: none; }
+  .mech-banner { max-width: calc(100% - 20px); top: 50px; font-size: 12.5px; }
+  .mech-toasts { width: calc(100% - 120px); bottom: 64px; }
+}
+@media (max-width: 480px) {
+  .mech-app { grid-template-rows: 52px minmax(0, 1fr); }
+  .mech-head .labswitch .brand { padding: 0 2px; gap: 4px; }
+  .mech-head .labswitch .brand > svg:last-child { display: none; }
+  .mech-mission-btn .mech-stars { display: none; }
+  .mech-ib { width: 32px; }
+  .mech-run { padding: 2px; }
+  .mech-run .mech-ib:nth-of-type(2) { display: none; }
+  .mech-speed { min-width: 36px; }
+  .mech-layers { flex-direction: row; flex-wrap: wrap; left: 8px; right: auto; bottom: 8px; padding: 4px; }
+  .mech-layers-l { display: none; }
+  .mech-layers button { width: 28px; }
+  .mech-layers .mech-half { margin: 0 0 0 4px; border-top: 0 !important; border-left: 1px solid var(--line) !important; border-radius: 0 7px 7px 0; }
+  .mech-cams { flex-direction: column; bottom: 56px; right: 8px; }
+  .mech-toasts { width: calc(100% - 20px); bottom: 52px; }
+  .mech-dialog { padding: 18px 16px; }
+  .mech-dialog h2 { font-size: 22px; }
+}

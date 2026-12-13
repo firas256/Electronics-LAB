@@ -115,9 +115,11 @@ export class Engine {
       if (conv && !vconv && this.nl) {
         for (const d of this.nld) if (d.conv && !d.conv(xn)) { conv = false; break; }
       }
+      // converged: the answer is xn itself (after 30 iterations the damped half step below would be returned instead,
+      // a point between two iterates that satisfies nothing)
+      if (!this.nl || conv) { x.set(xn); return true; }
       if (it > 30) { for (let i = 1; i <= n; i++) x[i] += 0.5 * (xn[i] - x[i]); }
       else x.set(xn);
-      if (!this.nl || conv) return true;
     }
     return false;
   }
@@ -139,8 +141,13 @@ export class Engine {
     let ok = this.n === 0 ? true : this.newton(100);
     if (!ok) ok = this.gminStep();
     if (!ok) { this.fails++; }
-    // digital parts may switch at this instant: re-solve the same time point with their new state
-    if (ok && hook) for (let r = 0; r < 4 && hook(); r++) if (!this.newton(100)) break;
+    // digital parts may switch at this instant: re-solve the same time point with their new state (a re-solve that
+    // does not converge makes the whole step a failure, so callers never take a stale x for the new state)
+    if (ok && hook) {
+      for (let r = 0; r < 4 && hook(); r++) {
+        if (!this.newton(100) && !this.gminStep()) { ok = false; this.fails++; break; }
+      }
+    }
     this.sug = Infinity;
     for (const d of this.devs) if (d.post) d.post(this, dt);
     return ok;
@@ -274,7 +281,9 @@ export class Diode {
         let In = I - h / hp;
         if (In < 0) In = I * 0.01;
         if (In > top) In = top;
-        if (Math.abs(In - I) <= 1e-15 + 1e-10 * I) { I = In; break; }
+        // relative test only: from a near-zero start (a junction that was off) the first steps are ~1e-15 A while
+        // the answer may be 0.1 A; an absolute floor would stop there and report the diode as off
+        if (Math.abs(In - I) <= 1e-10 * In) { I = In; break; }
         I = In;
       }
       this.I0 = I;
@@ -438,6 +447,10 @@ export class MOSFET {
 
 // Behavioural device: fn(V, I) fills I[k] = current flowing INTO the device at pin k.
 // Jacobian is taken numerically.
+// lim: the largest voltage step a pin may take per Newton iteration (Infinity = no limit). The step limit halves when
+// a pin turns back and grows again when it moves less than the limit, or — clipped again in the same direction while
+// the Newton target came closer — doubles, so a pin that was slowed down to 1e-4 V does not crawl towards a target
+// volts away until Newton gives up.
 export class Behav {
   constructor(pins, fn, lim = 2) {
     const m = pins.length;
@@ -449,19 +462,24 @@ export class Behav {
     const { pins, V, I0, I1, Jm } = this, m = pins.length;
     for (let k = 0; k < m; k++) V[k] = E.x[pins[k]];
     if (this.Vl) {
-      const lk = this.lk, ld = this.ld;
+      const lk = this.lk, ld = this.ld, lr = this.lr, lv = this.limv;
       for (let k = 0; k < m; k++) {
-        const d = V[k] - this.Vl[k], sg = Math.sign(d);
-        if (Math.abs(d) > lk[k]) {
+        const d = V[k] - this.Vl[k], sg = Math.sign(d), ad = Math.abs(d);
+        if (ad > lk[k]) {
           if (sg === -ld[k]) lk[k] = Math.max(lk[k] * 0.5, 1e-4);
+          else if (sg === ld[k] && ad < lr[k]) lk[k] = Math.min(lk[k] * 2, lv);
           V[k] = this.Vl[k] + sg * lk[k]; E.lim = true; ld[k] = sg;
         } else {
-          if (sg === -ld[k] && Math.abs(d) > 1e-3) lk[k] = Math.max(lk[k] * 0.5, 1e-4);
-          else lk[k] = Math.min(lk[k] * 1.5, this.limv);
-          ld[k] = Math.abs(d) > 1e-3 ? sg : 0;
+          if (sg === -ld[k] && ad > 1e-3) lk[k] = Math.max(lk[k] * 0.5, 1e-4);
+          else lk[k] = Math.min(lk[k] * 1.5, lv);
+          ld[k] = ad > 1e-3 ? sg : 0;
         }
+        lr[k] = ad;
       }
-    } else { this.Vl = new Float64Array(m); this.lk = new Float64Array(m).fill(this.limv); this.ld = new Float64Array(m); }
+    } else {
+      this.Vl = new Float64Array(m); this.lk = new Float64Array(m).fill(this.limv); this.ld = new Float64Array(m);
+      this.lr = new Float64Array(m).fill(Infinity);
+    }
     this.Vl.set(V);
     this.fn(V, I0);
     for (let l = 0; l < m; l++) {

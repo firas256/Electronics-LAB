@@ -1,0 +1,225 @@
+/* Pinout & schematic viewer. Everything is prefixed po- and uses the shared shell variables (src/shared/shell.css). */
+
+/* ---------- drawing ---------- */
+.po-wrap { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.po-draw { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: radial-gradient(circle at 50% 30%, #1f242b, #15181c 75%); }
+.po-svg { display: block; width: 100%; height: auto; max-height: 60vh; overflow: visible; }
+.po-compact .po-draw { padding: 6px; border-radius: 10px; }
+.po-compact .po-svg { max-height: 220px; }
+.po-none { padding: 14px; border: 1px dashed var(--line2); border-radius: 12px; color: var(--mute); font-size: 13px; }
+
+.po-svg text { dominant-baseline: central; font-family: var(--f-b); user-select: none; pointer-events: none; }
+.po-svg text.po-mono { font-family: var(--f-m); }
+
+/* pins: coloured by kind through --k; "on" = the pin under the pointer, focused, picked or highlighted */
+.po-pin { cursor: pointer; outline: none; transition: stroke-width 0.12s; }
+.po-pin.po-dot { fill: var(--k); stroke: rgba(0, 0, 0, 0.55); stroke-width: 1; }
+.po-pin.po-hit { fill: transparent; stroke: none; }
+.po-pin.on { stroke: #fff; stroke-width: 2.4; }
+.po-pin.po-hit.on { fill: rgba(255, 255, 255, 0.08); stroke: var(--k); stroke-dasharray: 3 2; }
+.po-pin:focus-visible { stroke: #fff; stroke-width: 3; stroke-dasharray: none; }
+.po-tag { cursor: pointer; }
+.po-tag rect { fill: var(--k); stroke: rgba(0, 0, 0, 0.35); stroke-width: 1; transition: opacity 0.12s; }
+.po-tag text { fill: var(--ki); font-family: var(--f-m); text-anchor: middle; }
+.po-tag.on rect { stroke: #fff; stroke-width: 2; }
+.po-svg:has(.on) .po-tag:not(.on) { opacity: 0.5; }
+.po-fn rect { fill: rgba(10, 12, 14, 0.7); stroke: var(--k); stroke-width: 1; }
+.po-fn text { fill: var(--k); font-family: var(--f-m); text-anchor: middle; }
+.po-fn.warn rect { fill: var(--k); }
+.po-fn.warn text { fill: #1a0d05; }
+
+/* chips and packages */
+.po-body, .po-body220 { fill: #24272c; stroke: #3d434b; stroke-width: 1.2; }
+.po-body92 { fill: #26292e; stroke: #40464e; stroke-width: 1.2; }
+.po-dot1 { fill: #3a3f46; stroke: #4c535c; }
+.po-mark { fill: #c9ced4; font-family: var(--f-m); }
+.po-markdark { fill: #2a2c2f; font-family: var(--f-m); }
+.po-num { fill: #8b96a1; font-family: var(--f-m); }
+.po-cap { fill: var(--mute); }
+.po-leg { fill: #bcc3cb; stroke: #848c95; stroke-width: 0.8; }
+.po-legw, .po-lead, .po-leadw { fill: none; stroke: #bcc3cb; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.po-lead { stroke-width: 2.6; }
+.po-legdot { fill: #bcc3cb; }
+.po-tab, .po-lampbase, .po-tip, .po-aanub, .po-snap { fill: #c3cad2; stroke: #858d96; stroke-width: 1; }
+circle.po-hole { fill: #15181c; stroke: #858d96; stroke-width: 1.2; }
+rect.po-hole { fill: #3c3f44; }
+.po-ann { stroke: var(--mute); stroke-width: 1; stroke-dasharray: 3 3; }
+
+/* two-leg parts */
+.po-res { stroke: #9e8a62; stroke-width: 1; }
+.po-tape { fill: #ece5cc; stroke: #b9ae8f; }
+.po-tapeq { fill: #7a6f55; font-family: var(--f-m); }
+.po-glass { fill: rgba(255, 128, 64, 0.38); stroke: rgba(255, 176, 120, 0.7); stroke-width: 1; }
+.po-blk { fill: #1e2023; stroke: #3b4046; stroke-width: 1; }
+.po-disc { fill: #d89a3e; stroke: #a8752a; stroke-width: 1.2; }
+.po-elcan { fill: #1e3f8c; stroke: #2e58b4; stroke-width: 1.2; }
+.po-elstripe { fill: #c9d3e6; }
+.po-elminus { fill: #1e3f8c; font-family: var(--f-m); }
+.po-drumcap { fill: #2b2c2f; stroke: #44474c; }
+.po-copper { fill: #b5692a; }
+.po-winding { stroke: #e3a061; stroke-width: 1; }
+.po-ldrbody { fill: #e6dbbe; }
+.po-ldrrim { fill: none; stroke: #9e937a; stroke-width: 1.5; }
+.po-cds { fill: none; stroke: #b5502a; stroke-width: 2.4; }
+.po-bead { fill: #273141; stroke: #46536a; stroke-width: 1.2; }
+.po-bulb { fill: rgba(255, 240, 200, 0.1); stroke: #d9d2bd; stroke-width: 1.5; }
+.po-filament { fill: none; stroke: #ffb23e; stroke-width: 1.6; }
+.po-buzzbody { fill: #1b1c1f; stroke: #3b3e43; stroke-width: 1.2; }
+.po-buzzhole { fill: #050505; }
+.po-plus { fill: #d7dadd; font-family: var(--f-m); }
+.po-brass, .po-brasstab { fill: #c9a64a; stroke: #9c7e2f; stroke-width: 1; }
+.po-ceramicd { fill: #efeee6; }
+.po-electrode { fill: #d6d5cb; stroke: #b5b4a8; }
+.po-solder { fill: #c3c7cb; }
+.po-wire { fill: none; stroke-width: 3.4; stroke-linecap: round; }
+.po-spkframe { fill: #2b2e33; stroke: #4b5057; stroke-width: 1.5; }
+.po-cone { fill: #1a1b1e; }
+.po-conering { fill: none; stroke: #33363c; stroke-width: 2; }
+.po-dustcap { fill: #111214; }
+.po-tstrip { fill: #e2d8ae; }
+.po-plusred { fill: #ff5b45; font-family: var(--f-m); }
+.po-minusblue { fill: #4f8dff; font-family: var(--f-m); }
+circle.po-can { fill: #c9ced4; stroke: #99a1aa; stroke-width: 1.2; }
+rect.po-can { fill: #b9c0c8; stroke: #858d96; stroke-width: 1; }
+.po-endcap { fill: #20252b; stroke: #454b53; }
+.po-bearing { fill: #99a1aa; }
+.po-reddot { fill: #e2332a; }
+.po-tploop { fill: none; stroke: #bcc3cb; stroke-width: 3; }
+
+/* multi-leg parts */
+.po-lens { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; }
+.po-die, .po-chipdie { fill: #9aa2ab; }
+.po-bond { fill: none; stroke: #e2e5e8; stroke-width: 0.8; }
+.po-potbody { fill: #2456a6; stroke: #3a70c0; stroke-width: 1.2; }
+.po-knob { fill: #e6e9ec; stroke: #aeb4bb; stroke-width: 1.2; }
+.po-knob2 { fill: #1a1c1f; stroke: #565c64; stroke-width: 1.2; }
+line.po-slot { stroke: #4a4f56; stroke-width: 3; stroke-linecap: round; }
+rect.po-slot { fill: #0d0e10; }
+.po-turn, .po-turnhead { fill: none; stroke: var(--mute); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.po-turnhead { stroke-dasharray: none; }
+.po-swbody { fill: #1e2024; stroke: #3c4147; stroke-width: 1.2; }
+.po-actuator { fill: #2c2f34; stroke: #575d65; stroke-width: 1.2; }
+.po-join { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 4; }
+.po-slider { fill: #d8dce0; }
+.po-relay { fill: #1f4f9e; stroke: #3567c0; stroke-width: 1.2; }
+.po-print { fill: none; stroke: #e8eef8; stroke-width: 1.2; }
+.po-printtx { fill: #e8eef8; font-family: var(--f-m); }
+.po-segbody { fill: #191919; stroke: #333; stroke-width: 1.2; }
+rect.po-seg, circle.po-seg { fill: #3b1612; }
+.po-seglabel { fill: #ff8a7a; font-family: var(--f-m); }
+.po-bat9 { fill: #2a2d31; stroke: #474c53; }
+.po-bat9top { fill: #c3cad2; }
+.po-batlabel { fill: #e8eaec; font-family: var(--f-h); }
+.po-coin { fill: #c3cad2; stroke: #8f979f; }
+.po-coinface { fill: #dde1e5; }
+.po-coinplus, .po-coinmark { fill: #5e6772; font-family: var(--f-m); }
+.po-tabw { fill: none; stroke: #bcc3cb; stroke-width: 4; stroke-linecap: round; }
+.po-holder { fill: #17181b; stroke: #34373c; stroke-width: 1.2; }
+.po-aacell { fill: #b3402f; stroke: #7e2a1f; }
+.po-aaplus { fill: #fff; font-family: var(--f-m); }
+.po-psubody { fill: #2c3036; stroke: #454b53; stroke-width: 1.2; }
+.po-psulcd { fill: #0d2618; stroke: #1c3f2a; }
+.po-lcdv { fill: #3ddc84; font-family: var(--f-m); }
+.po-lcda { fill: #ffb23e; font-family: var(--f-m); }
+.po-postred { fill: #d8322a; stroke: #8f1d17; }
+.po-postblk { fill: #1b1b1b; stroke: #575d65; }
+.po-posthole { fill: #6f7680; }
+
+/* boards and modules */
+.po-pcb { stroke: rgba(255, 255, 255, 0.14); stroke-width: 1.2; }
+.po-usb { fill: #c3cad2; stroke: #858d96; }
+.po-jack { fill: #1b1b1b; stroke: #3b3e43; }
+.po-antenna { fill: rgba(0, 0, 0, 0.22); }
+.po-trace { fill: none; stroke: #d4b26a; stroke-width: 2; }
+.po-mcu { fill: #1d1f22; stroke: #3b4046; }
+.po-housing { fill: #121315; }
+.po-screwblock { fill: #2e8b45; stroke: #1d5c2d; }
+.po-lead4 { stroke-width: 4; stroke-linecap: round; }
+.po-silk { fill: #f2f4f6; font-weight: 600; }
+.po-silksm { fill: rgba(242, 244, 246, 0.78); }
+.po-bb { fill: #e8e5db; stroke: #cbc6b6; }
+.po-bbgap { fill: #d4d0c3; }
+.po-railred { stroke: #d8322a; stroke-width: 1.5; }
+.po-railblue { stroke: #2f6ed8; stroke-width: 1.5; }
+.po-bbtx { fill: #8a8678; font-family: var(--f-m); }
+.po-strip { stroke: rgba(255, 91, 69, 0.6); stroke-width: 3; stroke-linecap: round; }
+
+/* schematic symbols */
+.po-sl, .po-slw, .po-slthick { fill: none; stroke: var(--ink2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.po-slw { stroke-width: 2.8; }
+.po-slthick { stroke-width: 5; stroke-linecap: butt; }
+.po-sbody { fill: var(--panel2); stroke: var(--ink2); stroke-width: 1.8; stroke-linejoin: round; }
+.po-sf, .po-snode { fill: var(--ink2); }
+.po-shole { fill: var(--panel); stroke: var(--ink2); stroke-width: 1.6; }
+.po-icbox { fill: rgba(255, 255, 255, 0.025); stroke: var(--line2); stroke-width: 1.4; stroke-dasharray: 7 5; }
+.po-stx { fill: var(--ink2); font-family: var(--f-m); }
+.po-stxb { fill: var(--ink); font-family: var(--f-h); font-weight: 600; }
+.po-scap, .po-snum { fill: var(--mute); }
+.po-snum { font-family: var(--f-m); }
+.po-sgroup { fill: var(--mute); font-family: var(--f-h); letter-spacing: 0.06em; }
+.po-ext { fill: none; stroke: var(--warn); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.po-extf { fill: rgba(255, 178, 62, 0.14); stroke: var(--warn); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.po-mech { stroke: var(--mute); stroke-width: 1.4; stroke-dasharray: 3 4; }
+path.po-seg { fill: none; stroke: #ff4a3a; stroke-width: 5; stroke-linecap: round; }
+.po-segdot { fill: #ff4a3a; }
+
+/* caption and legend */
+.po-caption { margin: 0; min-height: 2.7em; font-size: 13px; line-height: 1.4; color: var(--ink2); }
+.po-caption b { color: var(--ink); font-weight: 600; }
+.po-hint { color: var(--mute); }
+.po-compact .po-caption { font-size: 12px; }
+.po-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; font-size: 12px; color: var(--mute); }
+.po-legend li { display: flex; align-items: center; gap: 5px; }
+.po-legend i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.po-lfn i { background: transparent; border: 1.5px solid; }
+
+/* ---------- modal ---------- */
+.po-ov { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(8, 9, 11, 0.66); backdrop-filter: blur(4px); }
+.po-dlg { width: min(920px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); overflow: hidden; font-family: var(--f-b); }
+.po-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 10px; }
+.po-head h2 { margin: 0; font: 600 22px/1.2 var(--f-h); }
+.po-sub { margin: 3px 0 0; font-size: 13px; color: var(--mute); }
+.po-x { flex: none; margin-left: auto; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2); color: var(--ink2); cursor: pointer; }
+.po-x:hover { color: var(--ink); background: var(--panel3); }
+.po-tabs { display: flex; gap: 6px; padding: 0 18px 12px; border-bottom: 1px solid var(--line); }
+.po-tab { height: 34px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--ink2); font: 600 13px var(--f-b); cursor: pointer; }
+.po-tab:hover { background: var(--panel2); }
+.po-tab[aria-selected="true"] { background: var(--acc); border-color: var(--acc); color: #fff; }
+.po-x:focus-visible, .po-tab:focus-visible, .po-info:focus-visible, .po-dlg summary:focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+.po-main { overflow-y: auto; padding: 14px 18px 20px; display: grid; gap: 16px; }
+.po-desc { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink2); }
+.po-desc + .po-sec { margin-top: 14px; }
+.po-kind { color: var(--ink); }
+.po-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.po-main h3 { margin: 0 0 8px; font: 600 12px var(--f-h); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mute); }
+.po-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.po-table th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); font: 600 11px var(--f-h); letter-spacing: 0.05em; text-transform: uppercase; color: var(--mute); }
+.po-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.4; color: var(--ink2); }
+.po-table td.po-n { width: 2.6em; font-family: var(--f-m); color: var(--mute); }
+.po-table tr { cursor: default; }
+.po-table tr:hover td { background: var(--panel2); }
+.po-table tr.on td { background: var(--accbg); }
+.po-chip { display: inline-block; padding: 1px 6px; border-radius: 4px; font: 12px var(--f-m); white-space: nowrap; background: var(--k); color: var(--ki); }
+.po-fns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.po-fns span { padding: 0 5px; border: 1px solid var(--k); border-radius: 3px; font: 10.5px var(--f-m); color: var(--k); }
+.po-fns span.warn { background: var(--k); color: #1a0d05; }
+.po-notes { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+.po-notes li + li { margin-top: 4px; }
+.po-dlg details > summary { cursor: pointer; color: var(--ink2); font-size: 13px; padding: 6px 0; }
+@media (max-width: 760px) { .po-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+  .po-ov { padding: 0; place-items: stretch; }
+  .po-dlg { width: 100%; max-height: none; height: 100dvh; border-radius: 0; border: 0; }
+  .po-head { padding: 12px 12px 8px; }
+  .po-head h2 { font-size: 19px; }
+  .po-tabs { padding: 0 12px 10px; }
+  .po-main { padding: 12px; }
+}
+
+/* ---------- inspector and catalog hooks ---------- */
+.po-insp { display: grid; gap: 8px; margin-top: 12px; }
+.po-insp .po-open { width: 100%; justify-content: center; }
+.po-catrow { display: flex; align-items: center; }
+.po-catrow > .part-main { flex: 1; min-width: 0; }
+.po-info { flex: none; width: 30px; height: 30px; margin: 0 4px 0 2px; display: grid; place-items: center; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--mute); cursor: pointer; }
+.po-info:hover { color: var(--ink); background: var(--panel2); border-color: var(--line2); }

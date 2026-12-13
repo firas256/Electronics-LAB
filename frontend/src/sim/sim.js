@@ -1,5 +1,5 @@
 // Electronics Lab — breadboard geometry, netlist builder, simulation loop, instruments.
-import { Engine, Resistor, Battery, DTMIN, DTMAX } from './engine.js';
+import { Engine, Resistor, Switch, Battery, PSU, Capacitor, Inductor, Diode, BJT, MOSFET, Behav, Motor, DTMIN, DTMAX } from './engine.js';
 import { PARTS, pinsOf } from './parts.js';
 
 // Grid unit = 0.1 inch (2.54 mm). Rows: rails 0,1 (top: +,−), a–e 3..7, f–j 10..14, rails 16,17 (bottom: +,−)
@@ -72,6 +72,40 @@ export class Sim {
   refV() { return this.E.x[this.refNode] || 0; }
   nodeAt(x, y) { return this.s2n ? this.s2n.get(stripOf(x, y)) || 0 : 0; }
   vAt(x, y) { const n = this.nodeAt(x, y); return n ? this.E.x[n] - this.refV() : null; }
+  // A strip is floating when no DC path joins it to a supply terminal: then nothing sets its voltage (the solver's
+  // nanovolts there are only its tiny leak to earth). Open switches, MOSFET gates, outputs switched off (high-Z) and the
+  // inputs of behavioural parts (op-amp inputs) do not count as a path; closed switches, resistors, coils, junctions
+  // and the meter's own input resistance do. A capacitor part does too: the charge it holds sets the voltage there.
+  floatingAt(x, y) { const n = this.nodeAt(x, y); return n ? this.floatingNodes().has(n) : false; }
+  floatingNodes() {
+    const E = this.E;
+    if (this._flt && this._fltK === this.k && this._fltD === E.devs) return this._flt;
+    const up = Array.from({ length: (this.N || 0) + 1 }, (_, i) => i);
+    const find = a => { while (up[a] !== a) { up[a] = up[up[a]]; a = up[a]; } return a; };
+    const join = (...ns) => { for (let i = 1; i < ns.length; i++) { const a = find(ns[0]), b = find(ns[i]); if (a !== b) up[b] = a; } };
+    const src = [0];
+    for (const c of this.comps) if ((c.type === 'ceramic' || c.type === 'elcap') && !c.burned && c._n) join(...c._n);
+    for (const d of E.devs || []) {
+      if (d.joins) join(...d.joins);                                  // a part's own device that says which pins it links
+      else if (d instanceof Battery || d instanceof PSU) { join(d.p, d.n); src.push(d.p, d.n); }
+      else if (d instanceof Switch) { if (d.R < 1e9) join(d.a, d.b); }
+      else if (d instanceof Resistor) { if (d.R < 1e12) join(d.a, d.b); }
+      else if (d instanceof Capacitor) continue;
+      else if (d instanceof Inductor || d instanceof Motor) join(d.a, d.b);
+      else if (d instanceof Diode) { if (d.en !== false) join(d.a, d.k); }
+      else if (d instanceof BJT) join(d.c, d.b, d.e);
+      else if (d instanceof MOSFET) join(d.d, d.s);
+      else if (d instanceof Behav) {
+        // pins whose current depends on some voltage (the last Jacobian) are joined; pure inputs draw nothing
+        const m = d.pins.length, live = d.pins.filter((n, k) => { for (let l = 0; l < m; l++) if (Math.abs(d.Jm[k * m + l]) > 1e-12) return true; return false; });
+        if (live.length) join(...live);
+      }
+    }
+    const fed = new Set(src.map(find)), out = new Set();
+    for (let n = 1; n < up.length; n++) if (!fed.has(find(n))) out.add(n);
+    this._flt = out; this._fltK = this.k; this._fltD = E.devs;
+    return out;
+  }
 
   rebuild() {
     // remember strip voltages for warm start

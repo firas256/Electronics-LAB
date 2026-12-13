@@ -7,6 +7,9 @@ export const local = {
   del(k) { try { localStorage.removeItem(PFX + k); } catch { /* ignore */ } },
 };
 
+// parts in a saved design, counted like the server does: electronics boards, mechanisms, robots
+const countParts = data => data?.sim?.comps?.length ?? data?.parts?.length ?? data?.devices?.length ?? 0;
+
 async function req(method, path, body) {
   const r = await fetch('/api' + path, {
     method,
@@ -19,7 +22,10 @@ async function req(method, path, body) {
 
 export const api = {
   online: false,
-  async init() {
+  _init: null,
+  // safe to call from every lab: the health check runs once per page load
+  init() { return (this._init ||= this._check()); },
+  async _check() {
     try {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 1500);
@@ -71,15 +77,34 @@ export const api = {
     if (this.online) req('PUT', `/settings/${key}`, { value }).catch(() => {});
   },
   // sandbox designs
-  async designs() {
-    if (this.online) { try { return (await req('GET', '/designs')).designs; } catch { /* fall through */ } }
-    return local.get('designs', []).map(({ data, ...d }) => d);
+  // kind: 'electronics' | 'mechanics' | 'robotics' — each lab lists only its own designs
+  async designs(kind = 'electronics') {
+    if (this.online) { try { return (await req('GET', `/designs?kind=${kind}`)).designs; } catch { /* fall through */ } }
+    return local.get('designs', []).filter(d => (d.kind || 'electronics') === kind).map(({ data, ...d }) => d);
   },
-  async saveDesign(name, data) {
-    if (this.online) { try { return await req('POST', '/designs', { name, data }); } catch { /* fall through */ } }
+  async saveDesign(name, data, kind = 'electronics') {
+    if (this.online) { try { return await req('POST', '/designs', { name, data, kind }); } catch { /* fall through */ } }
     const list = local.get('designs', []), now = Date.now() / 1000;
-    const d = { id: Math.max(0, ...list.map(x => x.id)) + 1, name, data, parts: data?.sim?.comps?.length || 0, created: now, updated: now };
+    const d = { id: Math.max(0, ...list.map(x => x.id)) + 1, name, kind, data, parts: countParts(data), created: now, updated: now };
     list.unshift(d); local.set('designs', list);
+    const { data: _omit, ...meta } = d;
+    return meta;
+  },
+  // rename a saved design and/or replace what it holds: { name?, data? } → its new details (without the data).
+  // Throws when the design does not exist (error.status 404) or could not be written.
+  async updateDesign(id, { name, data } = {}) {
+    const patch = {};
+    if (name != null) patch.name = String(name);
+    if (data !== undefined) patch.data = data;
+    if (this.online) {
+      try { return await req('PUT', `/designs/${id}`, patch); } catch (e) { if (e.status === 404 || e.status === 422 || e.status === 413) throw e; }
+    }
+    const list = local.get('designs', []), d = list.find(x => x.id === id);
+    if (!d) { const e = new Error(`design ${id} not found`); e.status = 404; throw e; }
+    if (patch.name !== undefined) d.name = patch.name.trim() || d.name;
+    if ('data' in patch) { d.data = patch.data; d.parts = countParts(patch.data); }
+    d.updated = Date.now() / 1000;
+    local.set('designs', list);
     const { data: _omit, ...meta } = d;
     return meta;
   },

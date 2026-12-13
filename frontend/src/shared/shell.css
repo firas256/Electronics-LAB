@@ -1,0 +1,47 @@
+/* Shared by every lab: lab switcher and the home page. Uses the colour variables from styles.css. */
+:root {
+  --bg: #121418; --panel: #1a1d22; --panel2: #21252b; --panel3: #2a2f36; --line: #2f343c; --line2: #3a4049;
+  --ink: #eceef1; --ink2: #c4cad1; --mute: #8f99a4; --acc: #ff5b45; --acc2: #ff7a62; --accbg: rgba(255, 91, 69, 0.12);
+  --ok: #34d17a; --bad: #ff4a3a; --warn: #ffb23e; --cy: #29c7e6;
+  --f-h: "Chakra Petch", "Inter", system-ui, sans-serif; --f-b: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; --f-m: "Share Tech Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--f-b); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
+kbd { font: 600 11px var(--f-b); padding: 1px 5px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; color: var(--mute); background: var(--panel); }
+h1, h2, h3 { font-family: var(--f-h); margin: 0; letter-spacing: 0.01em; }
+.mute { color: var(--mute); }
+.boot { display: grid; place-items: center; height: 100%; font: 600 18px var(--f-h); color: var(--mute); }
+.labswitch { position: relative; z-index: 60; }
+.labswitch .brand { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px 0 4px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); font: 700 18px var(--f-h); white-space: nowrap; cursor: pointer; }
+.labswitch .brand:hover { background: var(--panel2); border-color: var(--line); }
+.labswitch .brand > svg:last-child { color: var(--mute); }
+.labmenu { position: absolute; top: 50px; left: 0; width: 280px; padding: 6px; background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); display: grid; gap: 2px; }
+.labmenu a { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; color: var(--ink); text-decoration: none; }
+.labmenu a:hover { background: var(--panel2); }
+.labmenu a.cur { background: var(--panel3); }
+.labmenu a span:last-child { display: flex; flex-direction: column; }
+.labmenu b { font: 600 14.5px var(--f-h); }
+.labmenu small { color: var(--mute); font-size: 12px; }
+.lm-home { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; background: var(--panel3); font-size: 16px; }
+@media (max-width: 480px) { .labswitch .brand span { display: none; } }
+
+/* ---------- home ---------- */
+.home { min-height: 100%; overflow-y: auto; height: 100%; background: radial-gradient(1200px 600px at 20% -10%, rgba(255, 91, 69, 0.13), transparent 60%), radial-gradient(900px 600px at 100% 10%, rgba(155, 123, 255, 0.13), transparent 60%), var(--bg); }
+.home-in { max-width: 1180px; margin: 0 auto; padding: 48px 24px 64px; }
+.home h1 { font: 700 clamp(34px, 5vw, 56px)/1.05 var(--f-h); margin: 0 0 14px; letter-spacing: 0.005em; }
+.home .lead { font-size: 18px; color: var(--ink2); max-width: 720px; margin: 0 0 34px; }
+.labs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.labcard { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 22px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); text-decoration: none; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; overflow: hidden; }
+.labcard:hover { transform: translateY(-3px); border-color: var(--lab); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+.labcard::after { content: ""; position: absolute; inset: auto -40% -60% auto; width: 280px; height: 280px; border-radius: 50%; background: var(--lab); opacity: 0.08; }
+.labcard h2 { font: 700 24px var(--f-h); margin: 0; }
+.labcard p { margin: 0; color: var(--ink2); font-size: 15px; flex: 1; }
+.labcard .go { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--lab); }
+.labcard .meta { font-size: 12.5px; color: var(--mute); }
+.home-foot { margin-top: 36px; color: var(--mute); font-size: 13px; }

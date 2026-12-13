@@ -23,10 +23,10 @@ export const CATALOG = [
   E('rgbled', {}, 'RGB LED', 'Lights', 'rgb led common cathode colour color red green blue'),
   E('lamp', {}, 'Incandescent bulb', 'Lights', 'lamp bulb incandescent filament tungsten light'),
   E('sevenseg', {}, '7-segment display', 'Lights', '7 seven segment display digit number led'),
-  ...Object.keys(DIODES).map(k => E('diode', { model: k }, k.startsWith('Zener') ? `${k} diode` : `${k} diode`, 'Semiconductors',
+  ...Object.keys(DIODES).map(k => E('diode', { model: k }, `${k} diode`, 'Semiconductors',
     `diode ${k.toLowerCase()} ${DIODES[k].desc.toLowerCase()} ${k.startsWith('Zener') ? 'zener regulator reference' : k === '1N5819' ? 'schottky' : k === '1N4007' ? 'rectifier flyback' : 'signal switching'}`)),
   ...Object.keys(BJTS).map(k => E(BJTS[k].pol > 0 ? 'npn' : 'pnp', { model: k }, `${k} ${BJTS[k].pol > 0 ? 'NPN' : 'PNP'} transistor`, 'Semiconductors',
-    `transistor bjt bipolar ${BJTS[k].pol > 0 ? 'npn' : 'pnp'} ${k.toLowerCase()} amplifier switch to92`)),
+    `transistor bjt bipolar ${BJTS[k].pol > 0 ? 'npn' : 'pnp'} ${k.toLowerCase()} amplifier switch to92 ${BJTS[k].pins.join('').toLowerCase()}`)),
   ...Object.keys(FETS).map(k => E(FETS[k].pol > 0 ? 'nmos' : 'pmos', { model: k }, `${k} ${FETS[k].pol > 0 ? 'N' : 'P'}-channel MOSFET`, 'Semiconductors',
     `mosfet fet transistor ${FETS[k].pol > 0 ? 'n-channel nmos n channel' : 'p-channel pmos p channel high side'} ${k.toLowerCase()} ${FETS[k].pkg === 'TO220' ? 'power to220' : 'small to92'} gate`)),
   E('button', { cap: '#d33a2c' }, 'Push button', 'Switches', 'button push tactile switch momentary press'),
@@ -42,22 +42,42 @@ export const CATALOG = [
   E('hc32', {}, '74HC32 quad OR', 'Chips', '74hc32 or gate logic chip ic'),
   E('hc86', {}, '74HC86 quad XOR', 'Chips', '74hc86 xor exclusive gate logic chip ic'),
   E('cd4017', {}, '4017 decade counter', 'Chips', 'cd4017 4017 counter decade johnson chaser divider chip ic'),
+  E('hc595', {}, '74HC595 shift register', 'Chips', '74hc595 595 shift register serial parallel latch output expander sipo 8 bit chip ic logic spi'),
   E('lm393', {}, 'LM393 comparator', 'Chips', 'lm393 comparator dual open collector chip ic analog'),
   E('lm358', {}, 'LM358 op-amp', 'Chips', 'lm358 op amp opamp operational amplifier dual chip ic analog'),
   E('reg7805', {}, '7805 regulator', 'Chips', '7805 regulator voltage 5v linear lm7805 to220'),
+  E('lm317', {}, 'LM317 adjustable regulator', 'Chips', 'lm317 317 lm317t adjustable variable regulator voltage linear to220 power supply'),
+  E('l293d', {}, 'L293D motor driver', 'Chips', 'l293d l293 293 motor driver h bridge hbridge dual dc motor stepper chip ic'),
+  E('uln2003', {}, 'ULN2003 Darlington array', 'Chips', 'uln2003 uln2003a 2003 darlington transistor array driver sink relay stepper motor solenoid chip ic'),
   E('buzzer', {}, 'Active buzzer', 'Sound & motion', 'buzzer beeper active sound alarm'),
   E('piezo', {}, 'Piezo speaker', 'Sound & motion', 'piezo speaker passive transducer tone sound'),
   E('speaker', {}, 'Speaker 8 Ω', 'Sound & motion', 'speaker loudspeaker 8 ohm sound audio'),
   E('motor', {}, 'DC motor', 'Sound & motion', 'motor dc hobby spin fan rotation'),
 ];
 
+// one short line under each catalog name: what the part is for, never the name again or a pin list
+const SUB = {
+  wire: 'Connects any two holes', psu: 'Adjustable 0–15 V with a current limit',
+  rgbled: 'Common cathode · one leg per colour', lamp: '6 V 100 mA · glows from its hot filament', sevenseg: 'Common cathode · shows one digit',
+  button: 'Momentary push switch · 50 mA', slide: 'Switches its middle pin to A or B', relay: '5 V coil · switches 10 A contacts',
+  ldr: '~10 kΩ in room light, ~1 MΩ in the dark', ntc: '10 kΩ at 25 °C, less when warmer',
+  ne555: 'Timer and oscillator · 4.5–16 V', cd4017: 'Counts pulses: one of 10 outputs HIGH', hc595: '8 outputs from 3 pins · with a latch',
+  hc00: 'Four 2-input NAND gates', hc02: 'Four 2-input NOR gates', hc04: 'Six NOT gates', hc08: 'Four 2-input AND gates', hc32: 'Four 2-input OR gates', hc86: 'Four 2-input XOR gates',
+  lm393: 'Dual comparator · open-collector outputs', lm358: 'Dual op-amp · runs from one supply', reg7805: 'Fixed 5 V, 1.5 A · needs 7 V or more in',
+  lm317: 'Set 1.25–37 V with two resistors · 1.5 A', l293d: 'Runs 2 DC motors both ways · 600 mA', uln2003: '7 switches to ground · 500 mA each',
+  buzzer: 'Beeps at 2.4 kHz on 3–6 V DC', piezo: 'Plays a tone from a square wave', speaker: '8 Ω, 0.5 W · needs a driver', motor: 'About 9000 rpm at 6 V · 3 Ω',
+};
 // value text for an entry (shown under the name)
 export function entryValue(e) {
   const def = PARTS[e.type];
-  if (e.type === 'wire') return 'Connects any two holes';
   const c = { type: e.type, props: { ...(def.props || {}), ...e.props }, state: {} };
   if (e.vk) return def.value ? def.value(c) : '';
-  return (def.desc || '').split(/\.\s|\s·\s|!/)[0];
+  if (SUB[e.type]) return SUB[e.type];
+  if (e.type === 'led') return `5 mm · about ${LEDS[c.props.color].Vf} V at 20 mA`;
+  const model = c.props.model && (DIODES[c.props.model] || BJTS[c.props.model] || FETS[c.props.model]);
+  if (model) return model.desc;
+  if (def.batt) return `${def.batt.V} V · ${def.batt.r} Ω internal resistance`;
+  return (def.desc || '').split(/\.\s|\s·\s|!|:/)[0];
 }
 
 // ---------- value search: "330", "4k7", "10 kΩ", "100uF", "100n", "10mH" ----------

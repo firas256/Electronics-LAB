@@ -153,7 +153,7 @@ export class VoltOverlay {
     for (const y of [0, 1, 16, 17]) { const v = firstV(sim, y); if (v !== null) { strips.push([-0.5, sim.cols - 0.5, y - 0.42, y + 0.42, v]); vmax = Math.max(vmax, Math.abs(v)); } }
     for (let x = 0; x < sim.cols; x++) for (const [ya, yb] of [[3, 7], [10, 14]]) {
       const v = sim.vAt(x, ya);
-      if (v === null || !Number.isFinite(v)) continue;
+      if (v === null || !Number.isFinite(v) || sim.floatingAt(x, ya)) continue; // nothing sets a floating strip's voltage: leave it uncoloured
       strips.push([x - 0.42, x + 0.42, ya - 0.45, yb + 0.45, v]); vmax = Math.max(vmax, Math.abs(v));
     }
     this.vmax = vmax;

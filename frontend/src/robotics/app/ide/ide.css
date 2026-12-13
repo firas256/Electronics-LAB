@@ -1,0 +1,325 @@
+/* Code workspace (area D). Every class starts with ide-. The workspace sizes itself to the dock with container
+   queries, so it works from a 140 px tall dock to a full-screen phone sheet 390 px wide. */
+
+.ide {
+  --ide-acc: #9b7bff;
+  --ide-ed: #15181d;
+  --ide-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+  container: ide / inline-size;
+  position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0;
+  background: var(--panel); color: var(--ink); font: 13px/1.4 var(--f-b);
+}
+.ide-none { align-items: center; justify-content: center; padding: 16px; }
+.ide button { font: inherit; color: inherit; cursor: pointer; }
+.ide button:disabled { cursor: default; opacity: 0.45; }
+.ide :focus-visible { outline: 2px solid var(--ide-acc); outline-offset: 1px; }
+.ide-ico { flex: none; display: block; }
+.ide-sp { flex: 1; }
+.ide-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ide-mute { color: var(--mute); }
+.ide-mute.small, .ide p.small { font-size: 12px; margin: 6px 0 10px; }
+.ide-empty { margin: 0; padding: 12px 14px; color: var(--mute); font: 12.5px/1.5 var(--f-b); max-width: 60ch; }
+.ide-empty.abs { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
+.ide-empty code, .ide-lib-d code { font-family: var(--ide-mono); font-size: 12px; color: var(--ink2); }
+
+/* buttons, inputs */
+.ide-ib {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink2);
+}
+.ide-ib:hover:not(:disabled) { background: var(--panel3); color: var(--ink); }
+.ide-ib.on { background: rgba(155, 123, 255, 0.18); color: #d7caff; }
+.ide-ib.sm { width: 28px; height: 28px; border-radius: 7px; }
+.ide-ib.xs { width: 22px; height: 22px; border-radius: 5px; }
+.ide-round {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 31px; height: 31px; border-radius: 50%;
+  border: 1px solid rgba(155, 123, 255, 0.55); background: rgba(155, 123, 255, 0.14); color: #e2d9ff;
+  transition: background 0.15s, transform 0.1s;
+}
+.ide-round:hover:not(:disabled) { background: rgba(155, 123, 255, 0.3); }
+.ide-round:active:not(:disabled) { transform: scale(0.94); }
+.ide-round.busy { animation: ide-pulse 0.9s ease-in-out infinite alternate; opacity: 1 !important; }
+@keyframes ide-pulse { to { background: rgba(155, 123, 255, 0.42); box-shadow: 0 0 0 3px rgba(155, 123, 255, 0.2); } }
+.ide-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 7px;
+  border: 1px solid var(--line2); background: var(--panel3); font-weight: 600; font-size: 12.5px;
+}
+.ide-btn:hover:not(:disabled) { border-color: var(--ide-acc); }
+.ide-btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.ide-input, .ide-select {
+  height: 30px; min-width: 0; border: 1px solid var(--line2); border-radius: 7px; background: var(--bg); color: var(--ink);
+  font: 12.5px var(--f-b); padding: 0 8px;
+}
+.ide-input:focus, .ide-select:focus { outline: none; border-color: var(--ide-acc); box-shadow: 0 0 0 2px rgba(155, 123, 255, 0.25); }
+.ide-input.sm { height: 24px; font: 12px var(--ide-mono); width: 150px; }
+.ide-select { padding-right: 4px; cursor: pointer; }
+.ide-select.sm { height: 26px; font-size: 12px; }
+/* the page's own `.rb-app select` rule is more specific than .ide-select: keep the workspace's sizes */
+.ide select.ide-select { height: 30px; padding: 0 4px 0 8px; font-size: 12.5px; border-color: var(--line2); border-radius: 7px; }
+.ide select.ide-select.sm { height: 26px; font-size: 12px; }
+.ide-vsep { flex: none; width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
+.ide-chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 2px 9px; border-radius: 11px;
+  background: var(--panel3); color: var(--ink2); font-size: 11.5px; border: 1px solid transparent; text-align: left;
+}
+.ide-chip.warn { background: rgba(255, 178, 62, 0.12); color: #ffd08a; border-color: rgba(255, 178, 62, 0.3); }
+.ide-chip.link:hover { border-color: #ffb23e; }
+.ide-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--ink2); vertical-align: 1px; }
+.ide-dot.bad { background: var(--bad); }
+
+/* toolbar */
+.ide-bar {
+  flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 8px;
+  border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none;
+}
+.ide-bar::-webkit-scrollbar { display: none; }
+.ide-board { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: 4px; }
+/* the board picker: a native select (keyboard, screen readers) under a label that ellipsizes cleanly */
+.ide-pick {
+  position: relative; flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; min-width: 64px; max-width: 280px; height: 30px;
+  padding: 0 6px 0 9px; border: 1px solid var(--line2); border-radius: 7px; background: var(--bg); color: var(--ink); font-size: 12.5px;
+}
+.ide-pick:hover { border-color: #5b6470; }
+.ide-pick:focus-within { border-color: var(--ide-acc); box-shadow: 0 0 0 2px rgba(155, 123, 255, 0.35); }
+.ide-pick-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-pick-t b { font-weight: 600; }
+.ide-pick-t span { color: var(--ink2); }
+.ide-pick > .ide-ico { color: var(--mute); }
+.ide-pick-s { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 13px; border: 0; }
+/* what the last Verify / Upload did (session.statusChip) */
+.ide-status-w { flex: 0 1 auto; min-width: 0; display: flex; }
+.ide-status {
+  flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 13px;
+  border: 1px solid var(--line2); background: var(--panel2); font: 600 12px var(--f-b) !important; white-space: nowrap; animation: ide-pop 0.18s ease-out;
+}
+.ide-status-t { overflow: hidden; text-overflow: ellipsis; }
+.ide-status.ok { color: #9ff0c4; border-color: rgba(52, 209, 122, 0.45); background: rgba(52, 209, 122, 0.1); }
+.ide-status.warn { color: #ffd690; border-color: rgba(255, 178, 62, 0.5); background: rgba(255, 178, 62, 0.1); }
+.ide-status.bad { color: #ffb3aa; border-color: rgba(255, 74, 58, 0.6); background: rgba(255, 74, 58, 0.14); }
+.ide-status.busy { color: var(--ink2); }
+.ide-status:hover { filter: brightness(1.15); }
+.ide-busy.sm { width: 12px; height: 12px; border-width: 2px; }
+@keyframes ide-pop { from { transform: scale(0.92); opacity: 0; } }
+.ide-port {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 1px solid transparent;
+  border-radius: 7px; background: none; color: var(--mute); font: 12px var(--ide-mono) !important; white-space: nowrap; max-width: 250px;
+}
+.ide-port > span { overflow: hidden; text-overflow: ellipsis; }
+.ide-port:hover, .ide-port[aria-expanded=true] { border-color: var(--line2); color: var(--ink); background: var(--panel2); }
+.ide-port.none { color: var(--warn); font-family: var(--f-b) !important; }
+.ide-fix { margin-left: 4px; }
+/* the port menu (on <body>, so the scrolling toolbar does not clip it) */
+.ide-pop {
+  position: fixed; z-index: 1001; width: 320px; max-width: calc(100vw - 16px); max-height: 60vh; overflow-y: auto; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  font: 13px/1.35 var(--f-b); color: var(--ink);
+}
+.ide-pop-h { margin: 6px 8px 4px; font: 600 11px var(--f-h); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.ide-pop-none { margin: 2px 8px 6px; color: var(--mute); font-size: 12.5px; }
+.ide-pop button {
+  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 5px 8px; border: 0; border-radius: 7px;
+  background: none; color: inherit; text-align: left; cursor: pointer; font: inherit;
+}
+.ide-pop button:hover, .ide-pop button:focus-visible { background: var(--panel2); outline: none; box-shadow: inset 0 0 0 2px #b7a1ff; }
+.ide-pop button:hover { box-shadow: none; }
+.ide-pop-mark { flex: none; width: 18px; display: grid; place-items: center; color: #b7a1ff; font-weight: 700; }
+.ide-pop-t { display: flex; flex-direction: column; min-width: 0; }
+.ide-pop-t code { font: 12.5px "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace; }
+.ide-pop-t small { color: var(--mute); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* layout */
+.ide-main { flex: 1; min-height: 0; display: flex; position: relative; }
+.ide-center { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.ide-editor { flex: 1; min-height: 40px; position: relative; overflow: hidden; background: var(--ide-ed); }
+.ide-editor .cm-editor { position: absolute; inset: 0; }
+.ide-editor .cm-editor.cm-focused { outline: none; }
+.ide-split {
+  flex: none; height: 7px; margin: -3px 0; position: relative; z-index: 3; cursor: row-resize; touch-action: none;
+}
+.ide-split::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 1px; background: var(--line); transition: background 0.15s; }
+.ide-split:hover::after, .ide-split:focus-visible::after { height: 3px; top: 2px; background: var(--ide-acc); }
+.ide-split:focus-visible { outline: none; }
+body.ide-resizing { cursor: row-resize; user-select: none; }
+body.ide-resizing.x { cursor: col-resize; }
+
+/* sketch tabs */
+.ide-tabs { flex: none; display: flex; align-items: stretch; height: 31px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.ide-tablist { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-left: 4px; }
+.ide-tablist::-webkit-scrollbar { display: none; }
+.ide-tab { flex: none; display: flex; align-items: center; gap: 1px; padding-right: 4px; border-radius: 7px 7px 0 0; margin-top: 3px; }
+.ide-tab.on { background: var(--ide-ed); box-shadow: inset 0 2px 0 var(--ide-acc); }
+.ide-tab-b { height: 100%; display: flex; align-items: center; padding: 0 6px 0 11px; border: 0; background: none; color: var(--mute); font: 12.5px var(--ide-mono) !important; white-space: nowrap; }
+.ide-tab.on .ide-tab-b { color: var(--ink); }
+.ide-tab-b:hover { color: var(--ink); }
+.ide-tab.err .ide-tab-b { text-decoration: underline wavy var(--bad); text-underline-offset: 4px; }
+.ide-addtab { align-self: center; margin-left: 4px; }
+.ide-tabname { display: flex; align-items: center; gap: 6px; padding: 0 6px; }
+.ide-tab-err { color: #ff8a7e; font-size: 11.5px; white-space: nowrap; }
+
+/* bottom panel */
+.ide-bottom { flex: none; height: var(--ide-split, 38%); min-height: 34px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); }
+.ide-bottom.collapsed { height: 34px; }
+.ide-btm-head { flex: none; display: flex; align-items: center; gap: 4px; height: 33px; padding: 0 6px 0 2px; border-bottom: 1px solid var(--line); }
+.ide-bottom.collapsed .ide-btm-head { border-bottom: 0; }
+.ide-btm-tabs { display: flex; align-items: stretch; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ide-btm-tabs::-webkit-scrollbar { display: none; }
+.ide-btm-tab { flex: none; display: flex; align-items: center; padding-right: 4px; }
+.ide-btm-tab > button[role=tab] { height: 100%; padding: 0 9px; border: 0; background: none; color: var(--mute); font: 600 12px var(--f-h) !important; letter-spacing: 0.02em; white-space: nowrap; }
+.ide-btm-tab.on > button[role=tab] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ide-acc); }
+.ide-btm-tab > button[role=tab]:hover { color: var(--ink); }
+.ide-btm-body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.ide-btm-body[hidden] { display: none; }
+.ide-mini-prog { width: 70px; height: 4px; border-radius: 2px; background: var(--panel3); overflow: hidden; }
+.ide-mini-prog > span { display: block; height: 100%; background: var(--ide-acc); transition: width 0.1s linear; }
+
+/* output */
+.ide-out { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ide-out-status { flex: none; display: flex; align-items: center; gap: 10px; padding: 4px 10px; font-size: 12px; color: var(--ink2); background: var(--panel2); border-bottom: 1px solid var(--line); }
+.ide-out-status.ok .ide-out-msg { color: var(--ok); }
+.ide-out-status.error .ide-out-msg { color: #ff8a7e; }
+.ide-out-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ide-out-status .ide-ib { margin-left: auto; }
+.ide-prog { flex: 1; max-width: 260px; height: 6px; border-radius: 3px; background: var(--panel3); overflow: hidden; }
+.ide-prog > span { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #7b5cf0, #b9a5ff); transition: width 0.12s linear; }
+.ide-busy { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--ide-acc); animation: ide-spin 0.7s linear infinite; }
+@keyframes ide-spin { to { transform: rotate(360deg); } }
+.ide-out-log { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 10px; background: var(--ide-ed); font: 12px/1.5 var(--ide-mono); scrollbar-width: thin; }
+.ide-ol { display: block; width: 100%; padding: 0 12px; margin: 0; border: 0; background: none; text-align: left; white-space: pre-wrap; word-break: break-word; color: #c4cad1; font: inherit !important; }
+.ide-ol.error { color: #ff8a7e; }
+.ide-ol.warn { color: #ffcb7a; }
+.ide-ol.hint { color: #9fd8ea; font-family: var(--f-b) !important; padding-top: 4px; }
+.ide-ol.muted { color: var(--mute); }
+.ide-ol.code { color: #dfe3e8; }
+.ide-ol.caret { color: #ff8a7e; }
+.ide-ol.ok { color: var(--ok); }
+.ide-ol.link { cursor: pointer; }
+.ide-ol.link:hover { background: rgba(255, 255, 255, 0.04); text-decoration: underline; text-underline-offset: 3px; }
+
+/* serial monitor and plotter */
+/* each panel is its own size container: beside the editor at 1440 px it is only ~310 px wide although the workspace
+   is ~870 px, so its rows reflow on the panel's width, not the workspace's or the window's */
+.ide-mon, .ide-plot { flex: 1; min-height: 0; display: flex; flex-direction: column; container: idepanel / inline-size; }
+.ide-btabs { flex: none; display: flex; gap: 2px; padding: 4px 6px 0; overflow-x: auto; scrollbar-width: none; }
+.ide-btabs button { flex: none; height: 24px; padding: 0 10px; border: 0; border-radius: 6px 6px 0 0; background: none; color: var(--mute); font-size: 12px; font-weight: 600; }
+.ide-btabs button.on { background: var(--panel3); color: var(--ink); }
+.ide-send { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+.ide-send .ide-input { flex: 1; font-family: var(--ide-mono); }
+.ide-send .ide-select { flex: none; max-width: 150px; }
+/* a narrow panel: the message box gets its own line, Send and the two menus share the line below it */
+@container idepanel (max-width: 540px) {
+  .ide-send { flex-wrap: wrap; row-gap: 5px; }
+  .ide-send .ide-input { flex: 1 1 100%; }
+  .ide-send .ide-select { flex: 1 1 0; min-width: 0; max-width: none; }
+}
+@container idepanel (max-width: 380px) {
+  .ide-send .ide-btn .ide-hide-s { display: none; }
+  .ide-send .ide-btn { padding: 0 9px; }
+}
+/* the plotter's tools: the legend takes its own line when the menu and buttons need the room */
+@container idepanel (max-width: 420px) {
+  .ide-plot-tools .ide-legend { flex: 1 1 100%; }
+  .ide-plot-tools .ide-legend:empty { display: none; }
+}
+.ide-mon-tools, .ide-plot-tools { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px 5px; min-height: 30px; flex-wrap: wrap; }
+.ide-notes { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.ide-plot > .ide-notes { padding: 0 8px 5px; }
+.ide-mon-out {
+  flex: 1; min-height: 0; overflow: auto; position: relative; background: var(--ide-ed); border-top: 1px solid var(--line);
+  font: 12.5px/18px var(--ide-mono); color: #dfe3e8; scrollbar-width: thin; overflow-anchor: none;
+}
+.ide-ml { height: 18px; padding: 0 10px; white-space: pre; }
+.ide-ml.trim { color: var(--mute); font-style: italic; font-family: var(--f-b); font-size: 11.5px; border-bottom: 1px dashed var(--line); }
+.ide-ts { color: #858f9d; }
+.ide-legend { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ide-leg { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel2); font-size: 12px; }
+.ide-leg.off { opacity: 0.45; }
+.ide-leg.off .ide-sw { background: transparent !important; box-shadow: inset 0 0 0 2px var(--mute); }
+.ide-sw { width: 10px; height: 10px; border-radius: 3px; }
+.ide-plot-area { flex: 1; min-height: 60px; position: relative; background: var(--ide-ed); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.ide-plot-area canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* side panels */
+.ide-side { flex: none; width: 310px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.ide-side-head { flex: none; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line); }
+.ide-side-head h2 { flex: 1; margin: 0; font: 600 13.5px var(--f-h); letter-spacing: 0.02em; }
+.ide-side-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 16px; scrollbar-width: thin; }
+.ide-search { position: relative; display: flex; align-items: center; }
+.ide-search .ide-ico { position: absolute; left: 9px; color: var(--mute); }
+.ide-search .ide-input { width: 100%; padding-left: 30px; }
+.ide-h3 { margin: 14px 0 6px; font: 600 11px var(--f-h); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.ide-libs, .ide-exs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ide-lib { padding: 8px 10px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); }
+.ide-lib-h { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.ide-lib-h code { font: 600 12.5px var(--ide-mono); color: #c9b8ff; overflow-wrap: anywhere; }
+.ide-lib-d { margin: 4px 0 0; font-size: 12px; color: var(--ink2); }
+.ide-lib-b { margin: 4px 0 0; font-size: 11.5px; color: var(--mute); }
+.ide-lib.no .ide-lib-b { color: #ffd08a; }
+.ide-lib.off { opacity: 0.55; background: transparent; border-style: dashed; }
+.ide-lib.off .ide-lib-h code { color: var(--ink2); }
+.ide-ex { width: 100%; display: grid; gap: 2px; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; background: var(--panel2); text-align: left; }
+.ide-ex:hover:not(:disabled) { border-color: rgba(155, 123, 255, 0.6); background: var(--panel3); }
+.ide-ex-t { display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 12.5px; }
+.ide-ex-lib { font: 11px var(--ide-mono); color: var(--mute); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-ex-d { font-size: 11.5px; color: var(--mute); }
+
+/* status note */
+.ide-note {
+  position: absolute; right: 12px; bottom: calc(var(--ide-split, 38%) + 10px); z-index: 7; max-width: min(420px, calc(100% - 24px));
+  padding: 6px 12px; border-radius: 8px; background: #2a2440; border: 1px solid rgba(155, 123, 255, 0.45); color: #e2d9ff;
+  font-size: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); opacity: 0; transform: translateY(4px); pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+}
+.ide-note.on { opacity: 1; transform: none; }
+
+/* wide workspace (session.layoutFor): the Output / Serial panel is a column beside the editor, so the editor keeps the
+   whole height; folded, the column becomes a thin strip at the right */
+.ide.wide .ide-center { display: grid; grid-template-columns: minmax(0, 1fr) auto clamp(240px, var(--ide-split-x, 36%), 60%); grid-template-rows: auto minmax(0, 1fr); }
+.ide.wide .ide-tabs { grid-column: 1; grid-row: 1; }
+.ide.wide .ide-editor { grid-column: 1; grid-row: 2; }
+.ide.wide .ide-split { grid-column: 2; grid-row: 1 / 3; width: 7px; height: auto; margin: 0 -3px; cursor: col-resize; }
+.ide.wide .ide-split::after { left: 3px; right: auto; top: 0; bottom: 0; width: 1px; height: auto; }
+.ide.wide .ide-split:hover::after, .ide.wide .ide-split:focus-visible::after { width: 3px; left: 2px; height: auto; top: 0; }
+.ide.wide .ide-bottom { grid-column: 3; grid-row: 1 / 3; height: auto; min-height: 0; border-top: 0; border-left: 1px solid var(--line); }
+.ide.wide .ide-btm-head { height: 31px; }
+.ide.wide .ide-bottom.collapsed { grid-column: 3; width: 34px; }
+.ide.wide .ide-center:has(.ide-bottom.collapsed) { grid-template-columns: minmax(0, 1fr) 0 34px; }
+.ide.wide .ide-bottom.collapsed .ide-btm-head { flex-direction: column-reverse; justify-content: flex-end; height: 100%; padding: 4px 0; border-bottom: 0; }
+.ide.wide .ide-bottom.collapsed .ide-sp, .ide.wide .ide-bottom.collapsed .ide-mini-prog { display: none; }
+.ide.wide .ide-bottom.collapsed .ide-btm-tabs { flex-direction: column; height: auto; overflow: visible; }
+.ide.wide .ide-bottom.collapsed .ide-btm-tab { padding: 0; }
+.ide.wide .ide-bottom.collapsed .ide-btm-tab > button[role=tab] { writing-mode: vertical-rl; padding: 10px 0; width: 34px; height: auto; }
+.ide.wide .ide-bottom.collapsed .ide-btm-tab .ide-ib { display: none; }
+.ide.wide .ide-note { bottom: 12px; right: calc(clamp(240px, var(--ide-split-x, 36%), 60%) + 12px); }
+.ide.wide:has(.ide-bottom.collapsed) .ide-note { right: 46px; }
+.ide.wide .ide-side { position: absolute; top: 0; right: 0; bottom: 0; width: min(330px, 100%); z-index: 6; box-shadow: -10px 0 28px rgba(0, 0, 0, 0.4); }
+
+/* narrow: icons only, the side panel floats over the editor */
+@container ide (max-width: 720px) {
+  .ide-side { position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 100%); z-index: 6; box-shadow: -10px 0 28px rgba(0, 0, 0, 0.4); }
+  .ide-port { max-width: 140px; }
+}
+@container ide (max-width: 560px) {
+  .ide-hide-s { display: none; }
+  .ide-port { max-width: 40px; }
+  .ide-port > span, .ide-port > svg:last-child { display: none; }
+  .ide-pick { max-width: 170px; }
+  .ide-pick-t span { display: none; }
+}
+@container ide (max-width: 420px) {
+  .ide-hide-xs { display: none; }
+  .ide-bar { gap: 3px; padding: 4px 6px; }
+  .ide-vsep { display: none; }
+  .ide-pick { max-width: 128px; }
+  .ide-status-t { max-width: 92px; }
+}
+/* short dock (under 300 px): the bottom panel folds to its tab row; opened, it covers the editor */
+.ide.short .ide-split { display: none; }
+.ide.short .ide-bottom:not(.collapsed) { position: absolute; left: 0; right: 0; bottom: 0; top: 0; height: auto; z-index: 5; }
+.ide.short .ide-note { bottom: 44px; }
+.ide.short .ide-bar { min-height: 40px; padding-top: 3px; padding-bottom: 3px; }
+.ide.short .ide-tabs { height: 30px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ide-round.busy, .ide-busy, .ide-status { animation: none; }
+  .ide-note, .ide-prog > span, .ide-mini-prog > span { transition: none; }
+}

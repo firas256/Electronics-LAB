@@ -156,7 +156,7 @@ export const chipTex = (label, n, len) => cachedTex(`chip:${label}:${n}`, Math.r
 });
 export const to92Tex = model => cachedTex('to92:' + model, 160, 128, (g, w, h) => {
   const m = model.match(/^([A-Z]+\d?[A-Z]?)(\d.*)$/) || [0, model, ''];
-  const [a, b] = model.startsWith('2N') ? ['2N', model.slice(2)] : model.startsWith('BS') ? ['BS', model.slice(2)] : [m[1], m[2]];
+  const [a, b] = /^(2N|BS|BC)/.test(model) ? [model.slice(0, 2), model.slice(2)] : [m[1], m[2]];
   txt(g, a, w / 2, h * 0.32, 40, '#c9ccd1', { weight: 600 });
   txt(g, b, w / 2, h * 0.7, 40, '#c9ccd1', { weight: 600 });
 });

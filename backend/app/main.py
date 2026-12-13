@@ -15,10 +15,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS progress (level_id TEXT PRIMARY KEY, stars INTEGER NO
 CREATE TABLE IF NOT EXISTS boards (level_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS designs (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, data TEXT NOT NULL,
-  parts INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, updated REAL NOT NULL);
+  parts INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, updated REAL NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'electronics');
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -44,6 +45,9 @@ def db() -> Iterator[sqlite3.Connection]:
     con.row_factory = sqlite3.Row
     try:
         con.executescript(SCHEMA)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(designs)")}
+        if "kind" not in cols:  # databases created before the mechanics and robotics labs
+            con.execute("ALTER TABLE designs ADD COLUMN kind TEXT NOT NULL DEFAULT 'electronics'")
         yield con
         con.commit()
     finally:
@@ -59,15 +63,23 @@ def check_id(value: str) -> str:
 def dump(data: Any) -> str:
     text = json.dumps(data, separators=(",", ":"))
     if len(text) > MAX_JSON:
-        raise HTTPException(status_code=413, detail="that board is too large to save")
+        raise HTTPException(status_code=413, detail="that is too large to save (the limit is 4 MB)")
     return text
 
 
+KINDS = ("electronics", "mechanics", "robotics")
+
+
 def count_parts(data: Any) -> int:
-    try:
-        return len(data["sim"]["comps"])
-    except (KeyError, TypeError):
-        return 0
+    for path in (("sim", "comps"), ("parts",), ("devices",)):
+        try:
+            node = data
+            for key in path:
+                node = node[key]
+            return len(node)
+        except (KeyError, TypeError, IndexError):
+            continue
+    return 0
 
 
 class Stars(BaseModel):
@@ -78,14 +90,29 @@ class Board(BaseModel):
     data: Any
 
 
+def clean_name(value: str | None) -> str | None:
+    """Design names are trimmed; one made only of spaces is no name at all."""
+    if value is None:
+        return None
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("a design needs a name")
+    return value
+
+
 class DesignIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     data: Any
+    kind: str = Field(default="electronics", pattern="^(electronics|mechanics|robotics)$")
+
+    _name = field_validator("name")(clean_name)
 
 
 class DesignPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     data: Any | None = None
+
+    _name = field_validator("name")(clean_name)
 
 
 class Setting(BaseModel):
@@ -164,16 +191,20 @@ def delete_board(level_id: str) -> dict:
 
 # ---------- sandbox designs ----------
 def design_row(r: sqlite3.Row, with_data: bool = False) -> dict:
-    out = {"id": r["id"], "name": r["name"], "parts": r["parts"], "created": r["created"], "updated": r["updated"]}
+    out = {"id": r["id"], "name": r["name"], "kind": r["kind"], "parts": r["parts"], "created": r["created"], "updated": r["updated"]}
     if with_data:
         out["data"] = json.loads(r["data"])
     return out
 
 
 @app.get("/api/designs")
-def list_designs() -> dict:
+def list_designs(kind: str = Query(default="electronics", pattern="^(electronics|mechanics|robotics|all)$")) -> dict:
     with db() as con:
-        rows = con.execute("SELECT id, name, parts, created, updated FROM designs ORDER BY updated DESC").fetchall()
+        sql = "SELECT id, name, kind, parts, created, updated FROM designs"
+        args: tuple = ()
+        if kind != "all":
+            sql, args = sql + " WHERE kind = ?", (kind,)
+        rows = con.execute(sql + " ORDER BY updated DESC", args).fetchall()
     return {"designs": [design_row(r) for r in rows]}
 
 
@@ -182,8 +213,8 @@ def create_design(body: DesignIn) -> dict:
     text, now = dump(body.data), time.time()
     with db() as con:
         cur = con.execute(
-            "INSERT INTO designs (name, data, parts, created, updated) VALUES (?, ?, ?, ?, ?)",
-            (body.name.strip(), text, count_parts(body.data), now, now),
+            "INSERT INTO designs (name, data, parts, created, updated, kind) VALUES (?, ?, ?, ?, ?, ?)",
+            (body.name, text, count_parts(body.data), now, now, body.kind),
         )
         row = con.execute("SELECT * FROM designs WHERE id = ?", (cur.lastrowid,)).fetchone()
     return design_row(row)
@@ -204,7 +235,7 @@ def update_design(design_id: int, body: DesignPatch) -> dict:
         row = con.execute("SELECT * FROM designs WHERE id = ?", (design_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="design not found")
-        name = body.name.strip() if body.name else row["name"]
+        name = body.name or row["name"]
         data = dump(body.data) if body.data is not None else row["data"]
         parts = count_parts(body.data) if body.data is not None else row["parts"]
         con.execute("UPDATE designs SET name = ?, data = ?, parts = ?, updated = ? WHERE id = ?",

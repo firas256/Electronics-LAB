@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame, game } from './hooks.js';
 import { PARTS, pinsOf, displayName, fmtR, fmtC, fmt } from '../sim/parts.js';
 import { holeName } from '../sim/sim.js';
@@ -7,10 +7,33 @@ import { LEVELS } from '../sim/levels.js';
 import { needStatus } from '../game/missions.js';
 import { Thumb } from './Catalog.jsx';
 import { I, Stars } from './icons.jsx';
+import { Pinout, PinoutModal, usePinout } from '../shared/pinout/index.js';
 
 const valText = (k, v) => (k === 'R' ? fmtR(v) : k === 'C' ? fmtC(v) : k === 'L' ? fmt(v, 'H').replace(' ', '') : String(v));
 
 // ---------- inspector ----------
+// The selected part's pinout. Pointing at a pin lights its hole on the board; pointing at the part's hole on the
+// board lights the pin here.
+function PartPinout({ c }) {
+  useGame('pin');
+  const [open, setOpen] = useState(false), [gen, setGen] = useState(0), card = useRef(null);
+  const part = { type: c.type, props: c.props };
+  const po = usePinout({ part });
+  useEffect(() => () => game.highlightPin(null), [c]);
+  // the card stays on top while the drawer turns see-through (ElectronicsApp); a tap beside it drops the tapped pin
+  useEffect(() => { game.pinCard = card.current; const off = game.subscribe('pinreset', () => setGen(n => n + 1)); return () => { off(); if (game.pinCard === card.current) game.pinCard = null; }; }, []);
+  const hh = game.hoverHole, at = hh ? pinsOf(c).findIndex(p => p.x === hh.x && p.y === hh.y) : -1;
+  const hl = at >= 0 ? po?.pins.find(p => p.index === at)?.id : undefined;
+  return (
+    <div className="po-insp" ref={card}>
+      <Pinout key={gen} pinout={po} part={part} compact legend={false} highlight={hl} onPin={p => game.highlightPin(c, p)} />
+      {game.pinPeek && <p className="po-peek-note">The lit hole shows on the board. Tap or click beside this card to bring the panel back.</p>}
+      <button className="btn po-open" onClick={() => setOpen(true)}>Open pinout &amp; schematic</button>
+      {open && <PinoutModal part={part} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
 function Inspector() {
   useGame('ui', 'tick');
   const c = game.sel, sim = game.sim;
@@ -20,7 +43,6 @@ function Inspector() {
   if (!c.burned && c._d && (c._d.length || c.type === 'testpoint') && def.info) { try { rows = def.info(c, sim); } catch { rows = []; } }
   const names = def.pinNamesOf(c);
   if (c.type !== 'wire' && c.type !== 'testpoint' && !def.chip && names.length && def.kind !== 'float') rows.push(['Pins', pinsOf(c).map((p, i) => `${names[i]}→${holeName(p.x, p.y).replace(/ \(.*\)/, '')}`).join('  ')]);
-  if (def.chip) rows.push(['Pinout', names.map((n, i) => `${i + 1} ${n}`).join(' · ')]);
   const canEdit = !c.locked && def.edit;
   const choices = c.locked ? [] : game.labelChoices(c);
   return (
@@ -64,6 +86,7 @@ function Inspector() {
       {def.interact === 'press' && (
         <label className="check"><input type="checkbox" checked={!!c.state.pressed} onChange={e => game.setHeld(c, e.target.checked)} /> Hold the button down</label>
       )}
+      {c.type !== 'wire' && <PartPinout key={c.id} c={c} />}
       <div className="acts">
         {!c.locked && def.kind === 'fixed' && <button className="btn" onClick={() => game.rotateComp(c)}>{I.rotate} Rotate <kbd>R</kbd></button>}
         {!c.locked && def.kind !== 'fixed' && c.type !== 'wire' && <button className="btn" onClick={() => game.flipComp(c)}>{I.flip} Flip <kbd>F</kbd></button>}
