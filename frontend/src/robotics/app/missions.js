@@ -1,4 +1,5 @@
-// Robotics Lab — missions (APP.md "Missions (C)"): build-and-code challenges in rising difficulty that teach what
+// Robotics Lab — missions (APP.md "Missions (C)"): build challenges (missions-hardware.js puts the finished sketch in
+// every starter, so the player only connects the hardware) in rising difficulty that teach what
 // matters when building for real. Each mission:
 //   { id: 'robo-NN', title, level, brief, learn, needs: [{ type, n, note }], goal, hints: [], starter, check, solution }
 // check(sim, project) → { pass, progress 0–1, notes: [], stars 1–3 } runs about once a second while the simulation
@@ -12,6 +13,7 @@
 import { MODULE } from '../manifest.js';
 import { part, wire, plug, project, railHole } from './examples/build.js';
 import { EXAMPLES } from './examples/index.js';
+import { hardwareFirst } from './missions-hardware.js';
 
 // ================================================================ helpers
 const exampleProject = id => structuredClone(EXAMPLES.find(e => e.id === id).project);
@@ -943,7 +945,7 @@ const m08 = defineMission({
       if (!nums.length) return status(false, 0.25, ['Print the tilt angle on the Serial Monitor, for example Serial.println(pitch);']);
       if (Math.max(Math.abs(pitch), Math.abs(roll)) < 5) return status(false, 0.3 + m.matched.length * 0.2, ['Tilt the sensor: in the Inspector set Acceleration X or Y to about 0.5 g (and Z to about 0.87 g).']);
       if (!hit) return status(false, 0.35, [`The sensor leans ${pitch.toFixed(0)}° (pitch) / ${roll.toFixed(0)}° (roll), but the Serial Monitor shows something else. Angles in degrees: atan2(…) * 180 / PI.`]);
-      return status(false, 0.6, ['Right angle! Now tilt the sensor a lot (Inspector → Acceleration X or Y about 0.5 g) and watch the reading follow.']);
+      return status(false, 0.6, [leaning ? 'Right angle! Now tilt the sensor to a second, clearly different angle (for example Acceleration X −0.5 g, or Y 0.5 g).' : 'Right angle! Now tilt the sensor a lot (Inspector → Acceleration X or Y about 0.5 g) and watch the reading follow.']);
     }
     const shown = oled && m.oledFrames.size >= 2 && litPixels(sim.devices.get(oled.id)) > 20;
     return status(true, 1, [shown ? 'A real tilt meter: the angle follows the sensor on the Serial Monitor and the OLED.'
@@ -1243,7 +1245,7 @@ const m11 = defineMission({
   evaluate(sim, prj, m) {
     const car = devsOf(prj, 'car_2wd', 'car_4wd')[0];
     if (!car) return status(false, 0, ['The mission needs the car: restart the mission to get it back.']);
-    if (m.bumps) return status(false, 0.3, [`The car hit a wall after ${(m.bumpAt - m.since).toFixed(1)} s. Measure the distance with the ultrasonic sensor in every loop and turn away (or back up) when it is under about 25 cm. Then put the car back (the button above the 3D view) and run again.`]);
+    if (m.bumps) return status(false, 0.3, [`The car hit a wall after ${(m.bumpAt - m.since).toFixed(1)} s. Is the ultrasonic sensor wired (VCC → 5V, GND, TRIG → D12, ECHO → D11)? The sketch turns away when something is closer than 25 cm. Then put the car back (the button above the 3D view) and run again.`]);
     const echo = (sim.netOf(car.id, 'US_ECHO')?.pins || []).some(x => boardsOf(prj).some(b => b.id === x.dev));
     const notes = [];
     if (!echo) notes.push('Wire the ultrasonic sensor: VCC → 5V, GND → GND, TRIG → D12, ECHO → D11.');
@@ -1354,7 +1356,7 @@ const m12 = defineMission({
     const car = devsOf(prj, 'car_2wd', 'car_4wd')[0], track = prj.world?.track;
     if (!car || !(track?.points?.length >= 3)) return status(false, 0, ['The mission needs the car and the track: restart the mission to get them back.']);
     const len = onTrack(track, 0, 0).len;
-    if (m.offAt !== null) return status(false, 0.3 + Math.min(0.4, Math.abs(m.progress) / len), [`The car left the line after ${(m.offAt - m.since).toFixed(1)} s (${Math.round(Math.abs(m.progress) / 10)} cm along the track). Steer towards the side whose sensor sees the line, and slow down in the curves. Then put the car back (the button above the 3D view) and run again.`]);
+    if (m.offAt !== null) return status(false, 0.3 + Math.min(0.4, Math.abs(m.progress) / len), [`The car left the line after ${(m.offAt - m.since).toFixed(1)} s (${Math.round(Math.abs(m.progress) / 10)} cm along the track). Are all three line sensors wired (3V3, GND, L → GPIO34, C → GPIO35, R → GPIO4), with left and right not swapped? Then put the car back (the button above the 3D view) and run again.`]);
     const sensors = ['LS_L', 'LS_C', 'LS_R'].filter(p => (sim.netOf(car.id, p)?.pins || []).some(x => boardsOf(prj).some(b => b.id === x.dev)));
     if (sensors.length < 3) return status(false, 0.15, ['Wire the three line sensors: VCC → 3V3, GND → GND, L → GPIO34, C → GPIO35, R → GPIO4.']);
     if (m.lapAt === null) {
@@ -1453,7 +1455,7 @@ const m13 = defineMission({
     if (m.lying) return status(false, 0.1, ['The robot is lying on the floor: stand it back up with the button above the 3D view, then press Reset so the sketch starts fresh.']);
     if (m.fellAt !== null) {
       const up = m.startT === null ? 0 : m.fellAt - m.startT;
-      return status(false, 0.2 + Math.min(0.6, up / 15), [`The robot fell over after ${Math.max(0, up).toFixed(1)} s. Check the sign of the motor command (the wheels must drive towards the lean), add Kd × tilt rate so it reacts before it falls, and Kv × wheel speed so it doesn't run off. Then stand it back up (the button above the 3D view) and press Reset so the sketch starts fresh.`]);
+      return status(false, 0.2 + Math.min(0.6, up / 15), [`The robot fell over after ${Math.max(0, up).toFixed(1)} s. Check the wiring against the pin list: motors on the right driver outputs (+ and − not swapped), the tilt sensor on SDA and SCL with 3V3 and GND, and both encoders. If you changed the sketch, check the sign of the motor command. Then stand it back up (the button above the 3D view) and press Reset so the sketch starts fresh.`]);
     }
     if (m.startT === null) return status(false, 0.1, ['Run the simulation: the robot balances as soon as the sketch starts.']);
     const up = sim.time - m.startT;
@@ -1464,4 +1466,4 @@ const m13 = defineMission({
   },
 });
 
-export const MISSIONS = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13];
+export const MISSIONS = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13].map(hardwareFirst);

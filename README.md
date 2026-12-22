@@ -147,7 +147,7 @@ The wireless examples are a Wi‑Fi web car, a Bluetooth RC car, a BLE robotic a
 
 ### Missions
 
-There are 17 robotics missions, scored with up to three stars.
+There are 17 robotics missions, scored with up to three stars. Every mission starts with its finished sketch already on the board and lists the pins it uses, so you only build and wire the hardware.
 
 The 13 core missions:
 

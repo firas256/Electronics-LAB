@@ -1430,6 +1430,7 @@ export class RoboController {
     const kept = !fresh && key ? this.storage.get(key, null) : null;
     const meta = !fresh && key ? this.storage.get(key + ':meta', null) : null;
     const back = isObj(kept) && Array.isArray(kept.devices);
+    if (back) this.finishKeptCode(def, kept);
     const used = back && !!meta?.usedSolution;
     this.mission = { def, status: FRESH_STATUS(), awarded: false, usedSolution: used, resumed: back, mine: used ? this.readMyBuild(key) : null };
     this.missionLoad = true;
@@ -1442,6 +1443,17 @@ export class RoboController {
     if (this.mission.resumed && !quiet) this.toast(`Your build for “${def.title}” is back where you left it.`);
     this.emit('mission', 'ui');
     return true;
+  }
+  // a build kept from before the missions came with finished sketches: boards whose code was never touched (blank, or
+  // still the old starter sketch) get the finished one; code the user wrote stays
+  finishKeptCode(def, kept) {
+    const done = def.starter?.code, old = def.replacedCode;
+    if (!done || !old || !isObj(kept.code)) return;
+    const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+    for (const id of Object.keys(done)) {
+      const c = kept.code[id];
+      if (kept.devices.some(d => d.id === id) && (!String(c ?? '').trim() || same(c, old[id]) || same(c, BLANK_SKETCH))) kept.code[id] = done[id];
+    }
   }
   starterOf(def) { return def.starter ? clone(def.starter) : { ...starterProject(), name: def.title }; }
   // Start the open mission again from its starter (the half-built design is replaced; one undo brings it back)

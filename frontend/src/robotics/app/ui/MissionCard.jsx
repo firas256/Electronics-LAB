@@ -53,7 +53,7 @@ export default function MissionCard({ narrow }) {
     const back = !own ? 'start over from the starter to build it yourself'
       : keep ? '“Bring back my build” on this card puts your own build back, even after you leave the mission, or start over from the starter'
         : `undo (${UNDO}) brings your own build back, or start over from the starter and build it yourself`;
-    const text = `${own ? 'Your build for this mission' : 'The starter on the bench'} is replaced by a working one, so you can study how it is wired and programmed. `
+    const text = `${own ? 'Your build for this mission' : 'The starter on the bench'} is replaced by a working one, so you can study how it is wired. `
       + `While the solution is on the bench the mission earns no stars: ${back}.`;
     if (await ui.ask({ title: 'Load the solution?', text, ok: 'Load the solution' })) robo.loadProject(structuredClone(def.solution));
   };
@@ -94,6 +94,17 @@ export default function MissionCard({ narrow }) {
               );
             })}
           </ul>
+        </>
+      )}
+      {def.ready && (
+        <>
+          <h3 className="rb-h3">Code is ready</h3>
+          <p className="rb-mute rb-small">{def.ready}{def.connect?.length > 0 ? ' It uses these pins:' : ''}</p>
+          {def.connect?.length > 0 && (
+            <dl className="rb-connect">
+              {def.connect.map(([from, to]) => <div key={from}><dt>{from}</dt><dd>{to}</dd></div>)}
+            </dl>
+          )}
         </>
       )}
       {def.goal && <p className="rb-goal"><Icon n="target" size={16} /><span>{def.goal}</span></p>}

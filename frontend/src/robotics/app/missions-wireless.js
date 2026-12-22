@@ -8,6 +8,7 @@
 import { part, wire, project } from './examples/build.js';
 import { WIRELESS_EXAMPLES } from './examples/wireless.js';
 import { sampleEveryStep } from './missions.js';
+import { hardwareFirst } from './missions-hardware.js';
 import { macFor } from '../sim/net/util.js';
 
 const exampleProject = id => structuredClone(WIRELESS_EXAMPLES.find(e => e.id === id).project);
@@ -541,4 +542,4 @@ const espnowMission = {
   },
 };
 
-export const WIRELESS_MISSIONS = [carMission, dashboardMission, armMission, espnowMission];
+export const WIRELESS_MISSIONS = [carMission, dashboardMission, armMission, espnowMission].map(hardwareFirst);

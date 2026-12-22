@@ -823,6 +823,7 @@ test('mission 11: the car avoids the walls — solution, blind car', () => {
   assert.equal(st.stars, 3);
   starterFails(m);
   const blind = clone(m.starter);
+  blind.code = clone(m.replacedCode);          // the old starter sketch, which never looks at the sensor
   blind.wires.push(...[wire('uno.5V', 'car.US_VCC', 'red'), wire('uno.GND2', 'car.US_GND', 'black'), wire('uno.D12', 'car.US_TRIG', 'yellow'), wire('uno.D11', 'car.US_ECHO', 'purple')]
     .map((w, i) => ({ id: 'z' + i, ...w })));
   fails(m, blind, [[10]], /hit a wall/);
@@ -993,4 +994,42 @@ test('sim: a DHT22 read every 2000 ms by millis() answers every time (the librar
   run(sim, 13);
   assert.ok((sim.serial('uno').text.match(/ok/g)?.length ?? 0) >= 5, `a read every 2 s for 13 s (${sim.serial('uno').text.trim().split('\n')})`);
   assert.doesNotMatch(sim.serial('uno').text, /fail/, 'the DHT library allows a read every 2000 ms, so the sensor answers every one');
+});
+
+test('missions come with finished code: the starter runs the solution sketch, compiles, and wiring alone passes', async () => {
+  const { WIRELESS_MISSIONS } = await import('../src/robotics/app/missions-wireless.js');
+  const { RoboController, memoryStorage } = await import('../src/robotics/app/controller.js');
+  const key = w => [`${w.a.dev}.${w.a.pin}`, `${w.b.dev}.${w.b.pin}`].sort().join('~');
+  for (const m of [...MISSIONS, ...WIRELESS_MISSIONS]) {
+    assert.deepEqual(m.starter.code, m.solution.code, `${m.id}: finished sketch`);
+    const have = new Set(m.starter.wires.map(key));
+    assert.ok(m.solution.wires.some(w => !have.has(key(w))) || m.solution.devices.length > m.starter.devices.length, `${m.id}: something is left to connect`);
+    const sim = boot(m.starter);
+    for (const id of Object.keys(m.starter.code)) assert.ok(sim.devices.get(id).mcu.compiled?.ok, `${m.id}: ${id} compiles`);
+    assert.ok(m.hints.length >= 2 && Array.isArray(m.connect), m.id);
+    assert.ok(!/undefined|null/.test(m.hints.join(' ')), m.id);
+  }
+  // a half-built design from before: untouched code is finished, the user's own code stays
+  const m = mission('robo-02');
+  for (const [mine, want] of [[m.replacedCode.uno, m.solution.code.uno], ['void setup() { }\nvoid loop() { /* mine */ }\n', null]]) {
+    const storage = memoryStorage();
+    const r = new RoboController({ storage, missions: MISSIONS, examples: [] });
+    storage.set(r.missionKey('robo-02'), { ...clone(m.starter), code: { uno: mine } });
+    r.startMission('robo-02');
+    assert.equal(r.project.code.uno, want ?? mine);
+    r.dispose?.();
+  }
+});
+
+test('missions 8 and 13: the starter plus the wires on the pin list passes, with the code untouched', () => {
+  const balance = mission('robo-13');
+  const bot = clone(balance.starter);
+  const key = w => [`${w.a.dev}.${w.a.pin}`, `${w.b.dev}.${w.b.pin}`].sort().join('~');
+  const have = new Set(bot.wires.map(key));
+  bot.wires.push(...balance.solution.wires.filter(w => !have.has(key(w))).map((w, i) => ({ ...w, id: 'z' + i })));
+  passes(balance, bot, [[12]]);
+  const tilt = mission('robo-08');
+  const imu = clone(tilt.starter);
+  imu.wires.push(...[wire('c3.3V3', 'imu.VCC', 'red'), wire('c3.GND', 'imu.GND', 'black'), wire('c3.GPIO6', 'imu.SDA', 'blue'), wire('c3.GPIO7', 'imu.SCL', 'yellow')].map((w, i) => ({ ...w, id: 'z' + i })));
+  passes(tilt, imu, [[5], [5, sim => { sim.setEnv('imu', 'ax', 0.5); sim.setEnv('imu', 'az', 0.866); }], [5, sim => sim.setEnv('imu', 'ax', -0.5)]]);
 });
