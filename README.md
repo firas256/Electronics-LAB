@@ -28,6 +28,12 @@ You can run it again any time. It only reinstalls or rebuilds when something has
 
 The home page links to the three labs. You can also open them directly at `#/electronics`, `#/mechanics` and `#/robotics`.
 
+## Online version
+
+The website also runs without the Python server, at **https://firas256.github.io/Electronics-LAB/**. There, progress and saved designs stay in each visitor's own browser.
+
+To publish the current version, run `./publish-pages.sh`. It builds the site and pushes it to the `gh-pages` branch, which GitHub Pages serves.
+
 ## Electronics Lab
 
 - **Components**: search the catalog by name, type or value, for example `led`, `mosfet`, `irf540n`, `zener`, `555`, `lm393`, `74hc595`, `330`, `4k7` or `100uF`.
